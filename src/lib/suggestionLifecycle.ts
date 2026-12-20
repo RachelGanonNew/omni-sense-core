@@ -5,6 +5,7 @@ export type SuggestionRecord = {
   status: "pending" | "rated" | "accepted" | "dismissed" | "ignored";
   rating?: "up" | "down";
   ratedAt?: number;
+  finalizedAt?: number;
 };
 
 export type SuggestionRatingResult = "recorded" | "not_found" | "expired" | "already_rated" | "unavailable";
@@ -33,6 +34,6 @@ export function transitionSuggestionOutcome(
   if (record.status !== "pending") return { result: "already_rated" };
   return {
     result: "recorded",
-    record: { ...record, status: outcome, ratedAt: now },
+    record: { ...record, status: outcome, finalizedAt: now },
   };
 }
