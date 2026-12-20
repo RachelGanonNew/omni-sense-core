@@ -75,7 +75,9 @@ export async function GET(req: NextRequest) {
         ? new Date(typeof interactions[0].t === "number" ? interactions[0].t : Date.now()).toISOString()
         : null,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: "failed", detail: String(error?.message || error) }, { status: 500 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed";
+    const status = message === "privacy_off" ? 403 : 500;
+    return NextResponse.json({ error: status === 403 ? message : "failed" }, { status });
   }
 }
