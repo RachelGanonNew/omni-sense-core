@@ -3,6 +3,7 @@ import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion";
 import { normalizePerceptionEvents, perceptionEventsToSamples } from "@/lib/layers/perception/event-pipeline";
 import { readJsonBody } from "@/lib/http/request-body";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 
 function parseRecentSamples(value: unknown) {
   const events = normalizePerceptionEvents(value, Date.now());
@@ -10,6 +11,14 @@ function parseRecentSamples(value: unknown) {
 }
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "live-suggest", 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
+    );
+  }
+
   const body = await readJsonBody(req, 64 * 1024);
   if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
 
