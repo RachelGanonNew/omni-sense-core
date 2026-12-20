@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { dataPath } from "./dataDir";
 
 export type Policy = {
   id: string;
@@ -17,7 +18,7 @@ export type Policy = {
 };
 
 function dataFile() {
-  const p = path.join(process.cwd(), ".data", "policies.json");
+  const p = dataPath("policies.json");
   const dir = path.dirname(p);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(p)) fs.writeFileSync(p, "[]", { encoding: "utf8" });
