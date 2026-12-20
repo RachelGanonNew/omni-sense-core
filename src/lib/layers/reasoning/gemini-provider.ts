@@ -18,7 +18,7 @@ function normalizeInsight(value: any): Insight {
 }
 
 export class GeminiReasoningProvider implements ReasoningProvider {
-  private model;
+  private model: any;
   constructor(apiKey: string, modelName = process.env.GEMINI_MODEL || "gemini-3-pro-preview") {
     const client = new GoogleGenerativeAI(apiKey);
     this.model = client.getGenerativeModel({ model: modelName });
