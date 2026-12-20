@@ -19,9 +19,11 @@ export async function GET(req: NextRequest) {
     if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
 
     const { systemInstruction, preferences, historySnippet } = getOmniContext();
+    if (preferences?.privacyMode === "off" || preferences?.privacyMode === "local") {
+      return NextResponse.json({ error: "cloud_analysis_disabled_by_privacy_mode" }, { status: 403 });
+    }
 
-
-     const url = new URL(req.url);
+    const url = new URL(req.url);
      const n = Math.max(1, Math.min(6, Number(url.searchParams.get("n") || 4)));
 
      // Generate diverse, non-predefined scenarios dynamically
