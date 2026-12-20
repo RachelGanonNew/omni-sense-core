@@ -1,19 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { extractActionItems } from "@/lib/layers/orchestration/action-extraction";
+import { readJsonBody } from "@/lib/http/request-body";
 
 export async function POST(req: NextRequest) {
+  const body = await readJsonBody(req, 64 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
+
+  const notesText = (body.value as Record<string, unknown>).notesText;
+  if (typeof notesText !== "string" || !notesText.trim()) {
+    return NextResponse.json({ error: "notesText required" }, { status: 400 });
+  }
+
   try {
-    const body = await req.json();
-    const notesText = body?.notesText;
-    if (typeof notesText !== "string" || !notesText.trim()) {
-      return NextResponse.json({ error: "notesText required" }, { status: 400 });
-    }
-    const provider = getReasoningProvider();
-    if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
-    const result = await extractActionItems(notesText, provider);
+    const result = await extractActionItems(notesText, getReasoningProvider());
     return NextResponse.json(result);
-  } catch {
-    return NextResponse.json({ error: "failed" }, { status: 500 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed";
+    const status =
+      message === "privacy_off" ? 403 :
+      message === "reasoning_provider_unavailable" ? 503 : 500;
+    return NextResponse.json({ error: status === 500 ? "failed" : message }, { status });
   }
 }
