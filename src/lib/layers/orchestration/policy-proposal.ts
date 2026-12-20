@@ -12,14 +12,14 @@ export type PolicyProposal = {
   priority: number;
 };
 
-function offlineProposal(intent: string, ttlMs = 48 * 60 * 60 * 1000): PolicyProposal {
+function offlineProposal(intent: string, ttlMs = 48 * 60 * 60 * 1000, privacy: "local" | "cloud" = "cloud"): PolicyProposal {
   const id = `pol_${Math.random().toString(36).slice(2, 8)}`;
   return {
     id,
     intent,
     triggers: { anyTrue: [{ path: "conflict_suspected" }] },
     actions: [{ name: "notes.write", args: { text: `Policy ${id}: ${intent}` } }],
-    safeguards: { cooldownMs: 300000, privacy: "cloud" },
+    safeguards: { cooldownMs: 300000, privacy },
     verify: { claim: `Policy ${id} executed` },
     ttlMs,
     priority: 1,
@@ -45,9 +45,10 @@ export async function proposePolicy(
   const intent = String(intentInput ?? "adaptive facilitation").slice(0, 500);
   const context = buildAnalysisContext({});
   if (context.privacy === "off") throw new Error("privacy_off");
-  if (context.privacy !== "cloud" || !provider) {
-    return { proposal: offlineProposal(intent), offline: true };
+  if (context.privacy !== "cloud") {
+    return { proposal: offlineProposal(intent, 48 * 60 * 60 * 1000, "local"), offline: true };
   }
+  if (!provider) return { proposal: offlineProposal(intent), offline: true };
 
   const prompt = `You author short-lived, safe, verifiable policies for a daily-assistant. Output JSON with keys: id,intent,triggers,actions,safeguards,verify,ttlMs,priority. Avoid medical or sensitive-inference scopes.\nIntent: ${intent}\nReturn ONLY JSON.`;
   let response = "";
