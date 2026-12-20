@@ -1,4 +1,5 @@
 import type { ReasoningProvider } from "../contracts";
+import { buildAnalysisContext } from "../context/context-builder";
 
 export type ExtractedAction = {
   type: "task" | "calendar";
@@ -16,6 +17,12 @@ export type ActionExtractionResult = {
 };
 
 export async function extractActionItems(notesText: string, provider: ReasoningProvider): Promise<ActionExtractionResult> {
+  const context = buildAnalysisContext({});
+  if (context.privacy === "off") throw new Error("privacy_off");
+  if (context.privacy !== "cloud") {
+    return { summary: "Local privacy mode is active. Cloud action extraction was not performed.", actions: [] };
+  }
+
   const prompt = `Extract clear action items from the meeting notes.
 - Output JSON only with this shape:
 {
