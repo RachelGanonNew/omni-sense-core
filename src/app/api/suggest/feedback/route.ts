@@ -38,7 +38,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "privacy_off" }, { status: 403 });
   }
 
-  const outcome = await rateSuggestionRecord(suggestionId, rating);\n  if (outcome === "not_found") return NextResponse.json({ error: "suggestion_not_found" }, { status: 404 });\n  if (outcome === "expired") return NextResponse.json({ error: "suggestion_expired" }, { status: 410 });\n  if (outcome === "already_rated") return NextResponse.json({ error: "suggestion_already_rated" }, { status: 409 });\n\n  const safeCorrection = typeof correction === "string" ? correction.trim().slice(0, 500) : "";
+  const outcome = await rateSuggestionRecord(suggestionId, rating);
+  if (outcome === "not_found") return NextResponse.json({ error: "suggestion_not_found" }, { status: 404 });
+  if (outcome === "expired") return NextResponse.json({ error: "suggestion_expired" }, { status: 410 });
+  if (outcome === "already_rated") return NextResponse.json({ error: "suggestion_already_rated" }, { status: 409 });
+
+  const safeCorrection = typeof correction === "string" ? correction.trim().slice(0, 500) : "";
   const saved = appendFeedback({
     t: Date.now(),
     actionId: suggestionId,
