@@ -560,13 +560,29 @@ export default function Home() {
             if (now - (coachLastRef.current || 0) < 12000) return;
             coachLastRef.current = now;
 
-            let msg = "";
-            if (kind === "dominance") msg = "Invite others briefly, then summarize next steps.";
-            else if (kind === "overlap") msg = "Quick pause. Offer the floor and clarify one speaker at a time.";
-            else if (kind === "engagement_drop") msg = "Pulse check: ask one open question to re-engage.";
-            if (!msg) return;
-
-            speakRef.current?.speak(msg);
+            const recentSamples = detectBufRef.current.slice(-120).map((sample) => ({
+              timestamp: sample.t,
+              audio: {
+                intensityPct: Math.min(100, Math.round(sample.intensity * 400)),
+                speaking: sample.speaking,
+                interruption: kind === "overlap" && sample.t === nowTs,
+              },
+              vision: { scene: "meeting", objects: [sample.engagement] },
+            }));
+            const response = await fetch("/api/suggest", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                intensityPct: Math.min(100, Math.round(curLevels.rms * 400)),
+                speaking: curLevels.speaking,
+                interruption: kind === "overlap",
+                recentSamples,
+              }),
+            });
+            if (!response.ok) return;
+            const result = await response.json();
+            const msg = typeof result.suggestion === "string" ? result.suggestion.trim() : "";
+            if (msg) speakRef.current?.speak(msg);
           } catch {}
         };
 
