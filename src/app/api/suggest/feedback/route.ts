@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
   if (outcome === "not_found") return NextResponse.json({ error: "suggestion_not_found" }, { status: 404 });
   if (outcome === "expired") return NextResponse.json({ error: "suggestion_expired" }, { status: 410 });
   if (outcome === "already_rated") return NextResponse.json({ error: "suggestion_already_rated" }, { status: 409 });
+  if (outcome === "unavailable") return NextResponse.json({ error: "suggestion_store_unavailable" }, { status: 503 });
 
   const safeCorrection = typeof correction === "string" ? correction.trim().slice(0, 500) : "";
   const saved = appendFeedback({
