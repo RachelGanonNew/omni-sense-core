@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { agentGet } from "@/lib/agentStore";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 
 export async function GET(_req: NextRequest) {
@@ -10,7 +10,7 @@ export async function GET(_req: NextRequest) {
 
     const { preferences, systemInstruction } = getOmniContext();
     const privacy = preferences?.privacyMode || "cloud";
-    const apiKey = process.env.GEMINI_API_KEY;
+    const provider = getReasoningProvider();
 
     const outline = {
       sessionId: sess.id,
@@ -20,7 +20,7 @@ export async function GET(_req: NextRequest) {
       insights: (sess.events || []).filter((e) => e.type === "insight").map((e) => e.data).slice(-50),
     };
 
-    if (!apiKey || privacy !== "cloud") {
+    if (!provider || privacy !== "cloud") {
       // Local fallback summary
       const actions = outline.insights.slice(-5).map((i: any, idx: number) => ({
         title: (i?.action_recommendation || "Follow up") + " (#" + (idx + 1) + ")",
@@ -34,16 +34,14 @@ export async function GET(_req: NextRequest) {
       });
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
     const prompt = `${systemInstruction}
 
 Create a concise post-meeting report from recent insights. Return ONLY JSON with keys: summary, risks (array of strings), actions (array of {title, owner?, due?}).
 Do not include any sensitive attributes. Keep total under 180 words.
 
 Recent insights: ${JSON.stringify(outline.insights).slice(0, 8000)}`;
-    const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-    let text = resp.response.text().trim();
+    let text = await provider.generateText(prompt);
     const s = text.indexOf("{");
     const e = text.lastIndexOf("}");
     if (s >= 0 && e > s) text = text.slice(s, e + 1);
