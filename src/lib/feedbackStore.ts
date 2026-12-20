@@ -13,13 +13,16 @@ function filePath() {
   return dataPath("feedback.jsonl");
 }
 
-export function appendFeedback(entry: FeedbackEntry) {
+export function appendFeedback(entry: FeedbackEntry): boolean {
   try {
     const p = filePath();
     const dir = p.replace(/[\\/][^\\/]+$/, "");
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(p, JSON.stringify(entry) + "\n", { encoding: "utf8" });
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function listRecentFeedback(limit = 50): FeedbackEntry[] {
