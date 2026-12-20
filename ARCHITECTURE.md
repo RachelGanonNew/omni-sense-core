@@ -55,11 +55,11 @@ The trade-off is explicit: users choose their comfort level. In Cloud mode, we s
 ```typescript
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({
-  model: process.env.GEMINI_MODEL || "gemini-3.0-pro"
+  model: process.env.GEMINI_MODEL || "gemini-3.8-flash"
 });
 ```
 
-We use `gemini-3.0-pro` for all calls. The model name is configurable via environment variable for easy upgrades.
+The provider defaults to `gemini-3.8-flash`; set `GEMINI_MODEL` to override it. The default should be revalidated against the current Google model catalog before each production release.
 
 ### Key Gemini 3 Features Leveraged
 
@@ -413,6 +413,8 @@ Upload page extracts frames client-side using `<canvas>`:
 
 ### Response Times
 
+The following are historical estimates, not production measurements. Add tracing and measure p50/p95 latency under representative load before using them as SLOs.
+
 | Endpoint | Typical Latency | Notes |
 |---|---|---|
 | `/api/health` | <10ms | Static response |
@@ -431,18 +433,18 @@ Upload page extracts frames client-side using `<canvas>`:
 
 ---
 
-## 11. Why Gemini 3 Over Alternatives
+## 11. Gemini model selection
 
 | Criterion | Gemini 3 Pro | GPT-4o | Claude 3.5 |
 |---|---|---|---|
-| **Multimodal** | Native vision+audio+text | Vision+text | Vision+text |
-| **Context window** | 1M tokens | 128K tokens | 200K tokens |
+| **Multimodal** | Vision and text inputs used by this application | Vision+text | Vision+text |
+| **Context window** | See current provider model documentation | 128K tokens | 200K tokens |
 | **Structured output** | Reliable JSON | Reliable JSON | Reliable JSON |
 | **Streaming** | Yes | Yes | Yes |
 | **Cost** | Competitive | Higher | Higher |
 | **Hackathon fit** | Gemini 3 Hackathon requirement | N/A | N/A |
 
-Gemini 3's 1M token context window is critical for our cross-session continuity feature — we can inject weeks of interaction history without truncation concerns.
+The current default is Gemini 3.8 Flash for a balance of latency and agentic reasoning. Context-window limits, pricing, model lifecycle, and structured-output support must be checked against the live provider documentation; the application should not assume a fixed context size.
 
 ---
 
