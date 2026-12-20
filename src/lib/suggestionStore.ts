@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { dataPath } from "./dataDir";
 
 const TTL_SECONDS = 24 * 60 * 60;
@@ -45,7 +46,7 @@ function recordPath(id: string) {
 
 function writeLocal(record: SuggestionRecord) {
   const path = recordPath(record.id);
-  fs.mkdirSync(path.slice(0, path.lastIndexOf("/")), { recursive: true });
+  fs.mkdirSync(path.dirname(path), { recursive: true });
   fs.writeFileSync(path, JSON.stringify(record), "utf8");
 }
 
