@@ -15,6 +15,7 @@ export class FrameChangeDetector {
   private readonly context: CanvasRenderingContext2D | null;
   private previous: Uint8Array | null = null;
   private lastSampleAt = 0;
+  private lastSignal: FrameChangeSignal = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
 
   constructor(
     private readonly sampleIntervalMs = 1_000,
@@ -37,7 +38,7 @@ export class FrameChangeDetector {
       return { available: false, motionLevel: 0, changed: false, sampledAt: now };
     }
     if (now - this.lastSampleAt < this.sampleIntervalMs) {
-      return { available: this.previous !== null, motionLevel: 0, changed: false, sampledAt: this.lastSampleAt };
+      return this.lastSignal;
     }
 
     this.lastSampleAt = now;
@@ -51,7 +52,8 @@ export class FrameChangeDetector {
 
       if (!this.previous) {
         this.previous = current;
-        return { available: true, motionLevel: 0, changed: false, sampledAt: now };
+        this.lastSignal = { available: true, motionLevel: 0, changed: false, sampledAt: now };
+        return this.lastSignal;
       }
 
       let total = 0;
@@ -60,7 +62,8 @@ export class FrameChangeDetector {
       }
       const motionLevel = Math.max(0, Math.min(1, total / current.length));
       this.previous = current;
-      return { available: true, motionLevel: Number(motionLevel.toFixed(3)), changed: motionLevel >= this.threshold, sampledAt: now };
+      this.lastSignal = { available: true, motionLevel: Number(motionLevel.toFixed(3)), changed: motionLevel >= this.threshold, sampledAt: now };
+      return this.lastSignal;
     } catch {
       return { available: false, motionLevel: 0, changed: false, sampledAt: now };
     }
@@ -69,6 +72,7 @@ export class FrameChangeDetector {
   reset(): void {
     this.previous = null;
     this.lastSampleAt = 0;
+    this.lastSignal = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
   }
 }
 
