@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { listRecentInteractions, buildLongMemorySnippet } from "@/lib/longMemory";
@@ -7,6 +8,10 @@ import { feedbackStats } from "@/lib/feedbackStore";
 import { createContinuityReview } from "@/lib/layers/orchestration/continuity-review";
 
 export async function GET(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "continuity-review", 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  }
   try {
     const { searchParams } = new URL(req.url);
     const mode = searchParams.get("mode") || "summary";
