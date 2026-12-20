@@ -128,7 +128,7 @@ const OUTCOME_SCRIPT = [
   "if tonumber(record.expiresAt or 0) <= tonumber(ARGV[2]) then return 'expired' end",
   "if record.status ~= 'pending' then return 'already_rated' end",
   "record.status = ARGV[1]",
-  "record.ratedAt = tonumber(ARGV[2])",
+  "record.finalizedAt = tonumber(ARGV[2])",
   "local ttl = math.max(1, math.ceil((tonumber(record.expiresAt) - tonumber(ARGV[2])) / 1000))",
   "redis.call('SET', KEYS[1], cjson.encode(record), 'EX', ttl)",
   "return 'recorded'",
