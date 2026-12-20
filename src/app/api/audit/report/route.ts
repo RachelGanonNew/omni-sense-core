@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import fs from "fs";
 import path from "path";
 import { agentGet } from "@/lib/agentStore";
@@ -11,6 +12,10 @@ function escapeHtml(s: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "audit-report", 5, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  }
   try {
     const session = agentGet();
     const tasks = listTasks();
