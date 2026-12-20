@@ -42,7 +42,8 @@ export async function runAnalysisPipeline(
   const confidence = await provider.scoreConfidence(raw);
   const result = presentInsight({ ...raw, confidence });
 
-  await interactionMemory.append("omni.analyze", observation, result, context.user.preferences, { privacy: context.privacy });
+  const { images: _transientImages, ...safeObservation } = observation;
+  await interactionMemory.append("omni.analyze", safeObservation, result, context.user.preferences, { privacy: context.privacy });
   agentAddEvent("insight", result);
   return result;
 }
