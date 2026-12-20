@@ -380,6 +380,9 @@ export default function Home() {
   useEffect(() => {
     if (demoMode) {
       suggestionBeforeDemoRef.current = suggestion;
+      setSuggestionId(null);
+      setSuggestionRated(false);
+      setSuggestionFeedbackMsg("");
       // Stop capture and polling in demo
       try { teardown(); } catch {}
       setConsented(false);
@@ -397,6 +400,7 @@ export default function Home() {
 
       // Start with just the first suggestion and notes — then progressively add intel
       setSuggestion(demoTips[0]);
+      setSuggestionId(null);
       setDetections([{ t: now, kind: "Sarcasm likely", info: "Words and tone don't match" }]);
       setNotes("Alex mentioned wanting to try the new Italian place on 5th Ave.");
       setActionQueue([]);
