@@ -48,9 +48,18 @@ export async function createLiveSuggestion(
   }
 
   if (decision.mode === "silent") {
-    return context.privacy === "local"
-      ? "Pause, listen, and ask a neutral clarifying question if needed."
-      : "";
+    if (context.privacy === "local") {
+      const localSuggestion = "Pause, listen, and ask a neutral clarifying question if needed.";
+      await interactionMemory.append(
+        "suggest.local",
+        { audio: worldState.audio, evidence: worldState.evidence },
+        { suggestion: localSuggestion },
+        context.user.preferences,
+        { suggestionId },
+      );
+      return localSuggestion;
+    }
+    return "";
   }
   if (decision.mode === "off") throw new Error("privacy_off");
   if (!provider) throw new Error("reasoning_provider_unavailable");
