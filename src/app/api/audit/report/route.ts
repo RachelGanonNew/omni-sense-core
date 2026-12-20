@@ -4,6 +4,7 @@ import path from "path";
 import { agentGet } from "@/lib/agentStore";
 import { listTasks } from "@/lib/taskStore";
 import { readRecentLogs } from "@/lib/log";
+import { dataPath } from "@/lib/dataDir";
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"]+/g, (c) => ({"&":"&amp;","<":"&lt;", ">":"&gt;","\"":"&quot;"}[c] as string));
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
       try { return JSON.parse(l); } catch { return l; }
     });
 
-    const verifyDir = path.join(process.cwd(), ".data", "verify");
+    const verifyDir = dataPath("verify");
     if (!fs.existsSync(verifyDir)) fs.mkdirSync(verifyDir, { recursive: true });
     const stepsFile = path.join(verifyDir, "steps.jsonl");
     let verifySteps: any[] = [];
