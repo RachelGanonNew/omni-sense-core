@@ -19,7 +19,7 @@ export function parsePairDescription(
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
   if (candidate.type !== expectedType || typeof candidate.sdp !== "string") return null;
-  const sdp = candidate.sdp.trim();
-  if (!sdp || sdp.length > MAX_SDP_CHARS) return null;
+  const sdp = candidate.sdp;
+  if (!sdp.trim() || sdp.length > MAX_SDP_CHARS) return null;
   return { type: expectedType, sdp };
 }
