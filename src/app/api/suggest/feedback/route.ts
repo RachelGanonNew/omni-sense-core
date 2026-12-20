@@ -38,13 +38,14 @@ export async function POST(req: NextRequest) {
   }
 
   const safeCorrection = typeof correction === "string" ? correction.trim().slice(0, 500) : "";
-  appendFeedback({
+  const saved = appendFeedback({
     t: Date.now(),
     actionId: suggestionId,
     actionType: "live_suggestion",
     rating,
     correction: safeCorrection || undefined,
   });
+  if (!saved) return NextResponse.json({ error: "feedback_persistence_failed" }, { status: 500 });
 
   return NextResponse.json({ ok: true });
 }
