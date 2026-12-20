@@ -51,14 +51,12 @@ export async function rateLimitRequest(
       const payload = await response.json() as { result?: unknown };
       const count = Number(payload.result);
       if (!Number.isFinite(count)) throw new Error("rate_limit_store_invalid_response");
-      if (count === 1) {
-        const seconds = Math.max(1, Math.ceil(windowMs / 1000));
-        const expiry = await fetch(url + "/expire/" + encodeURIComponent(key) + "/" + seconds, {
-          method: "POST",
-          headers: { Authorization: "Bearer " + token },
-        });
-        if (!expiry.ok) throw new Error("rate_limit_expiry_failed");
-      }
+      const seconds = Math.max(1, Math.ceil(windowMs / 1000));
+      const expiry = await fetch(url + "/expire/" + encodeURIComponent(key) + "/" + seconds, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!expiry.ok) throw new Error("rate_limit_expiry_failed");
       return { allowed: count <= limit, retryAfter };
     } catch {
       // Keep the service available if Redis is temporarily unavailable.
