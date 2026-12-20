@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
+import { dataPath } from "./dataDir";
 
 export type PairState = {
   sid: string;
@@ -13,7 +14,7 @@ export type PairState = {
 };
 
 function dataFile() {
-  const p = path.join(process.cwd(), ".data", "pair-sessions.json");
+  const p = dataPath("pair-sessions.json");
   const dir = path.dirname(p);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(p)) fs.writeFileSync(p, "{}", { encoding: "utf8" });
