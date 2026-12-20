@@ -1,20 +1,45 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { Insight, ReasoningProvider, ReasoningRequest } from "../contracts";
 
-function extractJson(text: string): unknown {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("reasoning_provider_invalid_json");
-  return JSON.parse(text.slice(start, end + 1));
+const MAX_INSIGHT_FIELD_CHARS = 2_000;
+
+function boundedText(value: unknown, fallback = ""): string {
+  if (typeof value !== "string") return fallback;
+  return value.trim().slice(0, MAX_INSIGHT_FIELD_CHARS);
 }
 
-function normalizeInsight(value: any): Insight {
-  return {
-    insight_type: String(value?.insight_type || "Social"),
-    observation: String(value?.observation || ""),
-    analysis: String(value?.analysis || ""),
-    action_recommendation: String(value?.action_recommendation || ""),
+export function parseGeminiInsightResponse(text: string): Insight {
+  const trimmed = text.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new Error("reasoning_provider_invalid_json");
+    try {
+      parsed = JSON.parse(trimmed.slice(start, end + 1));
+    } catch {
+      throw new Error("reasoning_provider_invalid_json");
+    }
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("reasoning_provider_invalid_shape");
+  }
+
+  const value = parsed as Record<string, unknown>;
+  const insight: Insight = {
+    insight_type: boundedText(value.insight_type, "Social") || "Social",
+    observation: boundedText(value.observation),
+    analysis: boundedText(value.analysis),
+    action_recommendation: boundedText(value.action_recommendation),
   };
+
+  if (!insight.observation || !insight.analysis || !insight.action_recommendation) {
+    throw new Error("reasoning_provider_missing_required_fields");
+  }
+  return insight;
 }
 
 export class GeminiReasoningProvider implements ReasoningProvider {
@@ -54,7 +79,7 @@ The action_recommendation must contain practical, respectful communication and s
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const response = await this.model.generateContent({ contents: [{ role: "user", parts }] });
-        return normalizeInsight(extractJson(response.response.text().trim()));
+        return parseGeminiInsightResponse(response.response.text());
       } catch (error) {
         lastError = error;
         if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
