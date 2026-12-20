@@ -8,12 +8,13 @@ export type LiveAudioSignals = {
   interruption?: boolean;
 };
 
-export async function createLiveSuggestion(signals: LiveAudioSignals, provider: ReasoningProvider): Promise<string> {
+export async function createLiveSuggestion(signals: LiveAudioSignals, provider: ReasoningProvider | null): Promise<string> {
   const context = buildAnalysisContext({});
   if (context.privacy === "off") throw new Error("privacy_off");
   if (context.privacy !== "cloud") {
     return "The Leak: There is not enough information to interpret the interaction.\nThe Fix: Pause, listen, and ask a neutral clarifying question.\nThe Vibe: Calm and attentive.";
   }
+  if (!provider) throw new Error("reasoning_provider_unavailable");
 
   const memory = await interactionMemory.buildSnippet(context.user.preferences, 18, 1600);
   const prompt = `Role: OmniSense, a respectful social communication assistant.
