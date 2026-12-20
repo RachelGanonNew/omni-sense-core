@@ -95,7 +95,6 @@ export default function Home() {
   const startedAtRef = useRef<number | null>(null);
   const bridgeRef = useRef<GlassesBridge | null>(null);
 
-  const speakingThreshold = 0.06; // heuristic
 
   const cardBase = "rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur will-change-auto [transform:translateZ(0)]";
   const cardTitleRow = "mb-4 flex items-start justify-between gap-3";
