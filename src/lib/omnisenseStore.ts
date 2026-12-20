@@ -60,7 +60,7 @@ function saveToDisk(ctx: OmniContext) {
   } catch {}
 }
 
-let store: OmniContext =
+const store: OmniContext =
   loadFromDisk() || {
     systemInstruction: defaultSystemInstruction,
     preferences: { privacyMode: "cloud", outputMode: "text", enableMemory: true },
