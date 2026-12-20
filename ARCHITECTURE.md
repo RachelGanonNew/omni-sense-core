@@ -447,3 +447,32 @@ Gemini 3's 1M token context window is critical for our cross-session continuity 
 ---
 
 *Last updated: February 2026*
+
+## Layered application architecture (refactor branch)
+
+The implementation is being organized around explicit boundaries. The intended request path is:
+
+Client / UI
+  -> API route (transport, request validation, response mapping)
+    -> Orchestration (use-case workflow)
+      -> Context (preferences, privacy mode, session signals)
+      -> Memory (read/write interaction history)
+      -> Reasoning provider (Gemini adapter; replaceable)
+      -> Presentation (normalize the domain result)
+    <- API response
+
+### Layer responsibilities
+
+- **Presentation / UI**: React components and browser capture. The browser owns microphone, camera, and device lifecycle; it sends only the observations needed by a use case.
+- **API / transport**: Next.js route handlers parse and validate HTTP input, apply request limits, invoke an application use case, and map errors to HTTP status codes. They should not construct prompts or call model SDKs directly.
+- **Orchestration**: coordinates a complete use case and defines the order of context loading, memory retrieval, reasoning, result normalization, and persistence.
+- **Context**: resolves the current system instruction, user preferences, session feedback tuning, and privacy policy.
+- **Reasoning**: provider interface plus provider-specific adapters. Gemini is an implementation detail, not a dependency of route handlers or orchestration.
+- **Memory / persistence**: owns interaction history and data-store access. Raw audio/video should not be persisted as interaction memory; frame payloads are transient inputs.
+- **Presentation mapping**: converts provider output into the stable API/domain response shape.
+
+### Current migration status
+
+The refactor/layered-pipeline branch introduces src/lib/layers/ with shared contracts, a context builder, interaction-memory adapter, Gemini reasoning provider, insight presenter, and analysis orchestration pipeline. The /api/omnisense/analyze, /api/omnisense/analyze-frames, and /api/omnisense/analyze/stream endpoints now delegate to that pipeline.
+
+This is an incremental migration, not yet a claim that every feature has been moved. Agent planning, policy proposal, action extraction, report generation, and continuity endpoints still contain direct model-provider calls and should be migrated as separate use cases behind the same reasoning boundary. Existing filesystem-backed stores also remain in place; production persistence and cross-instance consistency are separate concerns.
