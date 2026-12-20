@@ -1,0 +1,50 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getOmniContext } from "@/lib/omnisenseStore";
+import { appendFeedback } from "@/lib/feedbackStore";
+import { readJsonBody } from "@/lib/http/request-body";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "live-suggestion-feedback", 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
+    );
+  }
+
+  const parsed = await readJsonBody(req, 4 * 1024);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
+
+  const body = parsed.value as Record<string, unknown>;
+  const suggestionId = typeof body.suggestionId === "string" ? body.suggestionId : "";
+  const rating = body.rating;
+  const correction = body.correction;
+  if (
+    !UUID_PATTERN.test(suggestionId) ||
+    (rating !== "up" && rating !== "down") ||
+    (correction !== undefined && typeof correction !== "string")
+  ) {
+    return NextResponse.json({ error: "invalid_feedback" }, { status: 400 });
+  }
+
+  if (getOmniContext().preferences?.privacyMode === "off") {
+    return NextResponse.json({ error: "privacy_off" }, { status: 403 });
+  }
+
+  const safeCorrection = typeof correction === "string" ? correction.trim().slice(0, 500) : "";
+  appendFeedback({
+    t: Date.now(),
+    actionId: suggestionId,
+    actionType: "live_suggestion",
+    rating,
+    correction: safeCorrection || undefined,
+  });
+
+  return NextResponse.json({ ok: true });
+}
