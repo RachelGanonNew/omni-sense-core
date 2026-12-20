@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { randomBytes } from "crypto";
 
 export type PairState = {
   sid: string;
@@ -34,7 +35,7 @@ function saveMap(m: Record<string, PairState>) {
 }
 
 export function createSession(): PairState {
-  const sid = `s_${Math.random().toString(36).slice(2, 10)}`;
+  const sid = `s_${randomBytes(24).toString("base64url")}`;
   const now = Date.now();
   const state: PairState = { sid, createdAt: now, updatedAt: now } as any;
   const m = loadMap();
