@@ -124,7 +124,7 @@ Meeting Context (notes + transcript + summary)
     ↓
 POST /api/omnisense/autonomous-execute
     ↓
-Gemini 3 Pro extracts 3-5 structured actions
+Configured Gemini provider extracts structured action proposals
     ↓
 Actions returned to UI as "proposed"
     ↓
@@ -167,7 +167,7 @@ autonomous-execute reads stats:
   accuracy ≥ 70% → "Maintain current quality"
 ```
 
-This creates a **closed-loop learning system** where user corrections directly influence future action quality.
+This is a feedback-informed prompt adjustment, not model training or a guarantee of improved action quality.
 
 ### Confidence Scoring
 
@@ -274,7 +274,7 @@ const TOOLS = {
 
 ### Retry & Fallback
 
-All Gemini calls use retry with exponential backoff:
+The agent call path uses retry with exponential backoff:
 
 ```typescript
 // From agent.ts — callWithRetry()
@@ -304,7 +304,7 @@ RMS calculation (30fps) → speaking boolean + intensity percentage
 Temporal detectors (windowed over 10-20s):
   - Dominance: speaking 8+/10s with avgRMS > 0.08
   - Overlap: RMS spike > 2.2x previous (interruption heuristic)
-  - Engagement drop: 6+/8s of non-engaged head motion cues
+  - Scene-change signals: coarse browser-side frame-change metadata; this is not head-pose or engagement detection
     ↓
 Detection emitted → /api/events + /api/agent/act
     ↓
@@ -346,7 +346,7 @@ export function dataPath(filename: string): string {
 
 - **Vercel**: all writes go to `/tmp/.data/` (ephemeral but functional per invocation)
 - **Local dev**: writes go to `<project>/.data/` (persistent)
-- **Production persistence**: Upstash Redis for long-term memory (survives cold starts)
+- **Long-term memory**: Upstash Redis when configured; other filesystem-backed stores remain ephemeral on serverless platforms.
 
 ### Store Summary
 
