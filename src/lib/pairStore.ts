@@ -44,9 +44,18 @@ export function createSession(): PairState {
   return state;
 }
 
+const SESSION_TTL_MS = 30 * 60_000;
+
 export function getSession(sid: string): PairState | undefined {
   const m = loadMap();
-  return m[sid];
+  const session = m[sid];
+  if (!session) return undefined;
+  if (!Number.isFinite(session.createdAt) || Date.now() - session.createdAt > SESSION_TTL_MS) {
+    delete m[sid];
+    saveMap(m);
+    return undefined;
+  }
+  return session;
 }
 
 export function upsertSession(s: PairState) {
