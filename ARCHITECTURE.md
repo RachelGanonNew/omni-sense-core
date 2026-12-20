@@ -491,7 +491,7 @@ The runtime architecture is separate from the source-code layer architecture abo
 | L5b Reflex | Deterministic low-latency response for narrow observable signals | `layers/reflex/reflex-engine.ts`; currently covers interruption and high speaking intensity only |
 | L5c Cloud LLM | Contextual reasoning for evidence requiring language/visual interpretation | `layers/reasoning/gemini-provider.ts` via provider factory |
 | L6 Delivery | Return concise suggestions to the UI | `layers/orchestration/live-suggestion.ts` and `/api/suggest`; delivery is currently an API response, not a whisper/HUD transport |
-| L7 Feedback | Record whether suggestions and actions were useful and calibrate future outputs | `suggestionStore.ts` registers live suggestion IDs for 24 hours (Upstash Redis with atomic one-time rating when configured; local-file fallback otherwise); `feedbackStore.ts` stores ratings. Prompt calibration is not model training or causal evaluation |
+| L7 Feedback | Record whether suggestions and actions were useful and calibrate future outputs | `suggestionStore.ts` registers live suggestion IDs for 24 hours and atomically records one terminal outcome (accepted, dismissed, ignored, or rated) in Upstash Redis when configured; local-file fallback is development-only. `feedbackStore.ts` stores helpful/not-helpful ratings. Prompt calibration is not model training or causal evaluation |
 | L8 Privacy | Enforce local/cloud/off data paths | Context builder, privacy-aware memory, decision gate and route guards; consent UX and enforcement still need end-to-end verification |
 
 ### Live suggestion decision flow
@@ -516,7 +516,7 @@ The browser audio loop now uses a small hysteresis-based RMS detector (start/sto
 
 1. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
 2. Extend the current single-stream observable event timeline into multi-person tracking and richer temporal reasoning; speaker identity and cross-person turn attribution are not available yet.
-3. A 24-hour suggestion registry and one-time rating lifecycle are implemented. Remaining work: authenticated user scoping, accepted/dismissed/ignored outcomes, and durable analytics/evaluation. Redis is required for cross-instance consistency; the local-file fallback is not durable on serverless hosts.
+3. A 24-hour suggestion registry and one-time terminal outcome lifecycle (accepted/dismissed/ignored/rated) are implemented. Remaining work: authenticated user scoping, durable analytics/evaluation, and reconciliation between outcome state and feedback records. Redis is required for cross-instance consistency; the local-file fallback is not durable or concurrency-safe on serverless hosts.
 4. Add authenticated user identity before introducing user-scoped world-state or memory persistence. Never trust a client-provided user ID as an authorization boundary.
 5. Replace process/local-file state with a durable tenant-aware database before multi-user production deployment.
 6. Add unit tests for window expiry, ordering, payload bounds, privacy modes, gate decisions and reflex outputs, plus browser E2E tests for capture/stop/consent behavior.
