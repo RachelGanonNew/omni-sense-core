@@ -1,6 +1,6 @@
 import type { ReasoningProvider } from "../contracts";
 
-type TaskSummary = { title: string; [key: string]: unknown };
+type TaskSummary = { title: string };
 type FeedbackSummary = { total: number; accuracy: number };
 
 export type ContinuityReviewInput = {
