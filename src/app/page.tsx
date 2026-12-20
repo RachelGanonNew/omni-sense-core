@@ -560,14 +560,16 @@ export default function Home() {
             if (now - (coachLastRef.current || 0) < 12000) return;
             coachLastRef.current = now;
 
-            const recentSamples = detectBufRef.current.slice(-120).map((sample) => ({
+            const recentSamples = detectBufRef.current.slice(-120).map((sample, index, samples) => ({
               timestamp: sample.t,
               audio: {
                 intensityPct: Math.min(100, Math.round(sample.intensity * 400)),
                 speaking: sample.speaking,
                 interruption: kind === "overlap" && sample.t === nowTs,
               },
-              vision: { scene: "meeting", objects: [sample.engagement] },
+              ...(index === samples.length - 1 && notes.trim()
+                ? { transcript: notes.slice(0, 500) }
+                : {}),
             }));
             const response = await fetch("/api/suggest", {
               method: "POST",
