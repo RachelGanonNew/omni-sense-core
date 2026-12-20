@@ -52,7 +52,9 @@ export async function POST(req: NextRequest) {
     rating,
     correction: safeCorrection || undefined,
   });
-  if (!saved) return NextResponse.json({ error: "feedback_persistence_failed" }, { status: 500 });
-
-  return NextResponse.json({ ok: true });
+  // The suggestion registry is the authoritative one-time outcome record. The
+  // feedback log is an analytics projection and may be unavailable on ephemeral
+  // serverless storage; do not tell the client the rating failed after it was
+  // already finalized in the registry.
+  return NextResponse.json({ ok: true, analyticsStored: saved }, { status: saved ? 200 : 202 });
 }
