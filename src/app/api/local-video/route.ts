@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (range) {
-      const match = /^bytes=(\\d+)-(\\d*)$/.exec(range);
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range);
       if (!match) {
         return new Response("Invalid range", { status: 416, headers: { "Content-Range": "bytes */" + fileSize } });
       }
