@@ -448,7 +448,7 @@ The current default is Gemini 3.8 Flash for a balance of latency and agentic rea
 
 ---
 
-*Last updated: February 2026*
+*Last updated: December 2026*
 
 ## Layered application architecture (refactor branch)
 
@@ -512,14 +512,14 @@ Browser signal samples (optional rolling history)
   -> concise response to browser
 ```
 
-The world-state builder is an ephemeral reducer, not a persistent session store. `/api/suggest` now normalizes incoming recent samples through the typed perception event pipeline before reducing them: malformed, stale and excessively future-dated samples are discarded; values and transcript lengths are clamped; duplicate event identifiers are dropped; and the normalized batch is capped at 360 typed events (up to 120 audio/visual/transcript samples after folding). Event IDs are correlation labels only, not user identity or authorization. The browser may submit `recentSamples`; the server bounds and validates them. If the browser sends only the current sample, the state is correspondingly limited to that sample. Do not interpret this as continuous server-side capture.
+The world-state builder is an ephemeral reducer, not a persistent session store. `/api/suggest` now normalizes incoming recent samples through the typed perception event pipeline before reducing them: malformed, stale and excessively future-dated samples are discarded; values and transcript lengths are clamped; duplicate event identifiers are dropped; and the normalized batch is capped at 360 typed events (up to 120 audio/visual/transcript samples after folding). Event IDs are correlation labels only, not user identity or authorization. The browser may submit `recentSamples`; the server bounds and validates them. If the browser sends only the current sample, the state is correspondingly limited to that sample. `/api/events` separately accepts small structured detection events, validates their kind/timestamp/details, caps request size, and applies a dedicated rate limit before writing to the existing agent event store. Do not interpret either endpoint as continuous server-side capture.
 
 The browser audio loop now uses a small hysteresis-based RMS detector (start/stop thresholds, hangover, and minimum speech duration) and emits a local `turn_end` UI detection. It is a low-cost voice-activity heuristic, not a neural VAD, diarization, or speech-to-text system; microphone audio is not sent to this detector's module or persisted by it. The browser video loop now samples the permitted camera preview at a low resolution (32×18, at most once per second), computes mean luminance change locally, and forwards only bounded numeric motion metadata. Frame pixels are not uploaded or persisted by this detector. This is a coarse motion/scene-change hint, not object recognition, person detection, pose estimation, or emotion inference.
 
 ### Current limitations and next implementation steps
 
-1. Add browser-side rolling sample aggregation and send a bounded `recentSamples` window to `/api/suggest`.
-2. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
+1. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
+2. Add a multi-person event tracker and temporal reasoning over sustained interactions rather than relying only on a rolling signal reducer.
 3. Add per-suggestion IDs and explicit accepted/dismissed/ignored feedback correlation.
 4. Add authenticated user identity before introducing user-scoped world-state or memory persistence. Never trust a client-provided user ID as an authorization boundary.
 5. Replace process/local-file state with a durable tenant-aware database before multi-user production deployment.
