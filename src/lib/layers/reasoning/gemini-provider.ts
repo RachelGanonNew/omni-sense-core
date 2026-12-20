@@ -63,6 +63,11 @@ The action_recommendation must contain practical, respectful communication and s
     throw lastError instanceof Error ? lastError : new Error("reasoning_provider_failed");
   }
 
+  async generateText(prompt: string): Promise<string> {
+    const response = await this.model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
+    return response.response.text().trim();
+  }
+
   async scoreConfidence(insight: Insight): Promise<number> {
     const prompt = `Rate how well this insight is grounded in evidence, clear, and safe from 0 to 1. Return only a decimal number.
 Observation: ${insight.observation}
