@@ -38,8 +38,9 @@ export function normalizePerceptionEvents(
     if (typeof timestamp !== "number" || !Number.isFinite(timestamp) ||
         timestamp < now - MAX_AGE_MS || timestamp > now + MAX_FUTURE_SKEW_MS) continue;
 
-    const id = typeof raw.id === "string" && raw.id.length <= 100
-      ? raw.id
+    const suppliedId = typeof raw.id === "string" ? raw.id.trim() : "";
+    const id = suppliedId.length > 0 && suppliedId.length <= 100
+      ? suppliedId
       : `evt-${timestamp}-${index}`;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -61,7 +62,8 @@ export function normalizePerceptionEvents(
         ...(typeof raw.vision.motionLevel === "number" && Number.isFinite(raw.vision.motionLevel)
           ? { motionLevel: Math.max(0, Math.min(1, raw.vision.motionLevel)) } : {}),
         ...(typeof raw.vision.sceneChanged === "boolean" ? { sceneChanged: raw.vision.sceneChanged } : {}),
-        ...(typeof raw.vision.sampledAt === "number" && Number.isFinite(raw.vision.sampledAt)
+        ...(typeof raw.vision.sampledAt === "number" && Number.isFinite(raw.vision.sampledAt) &&
+          raw.vision.sampledAt >= now - MAX_AGE_MS && raw.vision.sampledAt <= now + MAX_FUTURE_SKEW_MS
           ? { sampledAt: raw.vision.sampledAt } : {}),
       };
       if (Object.keys(visual).length) {
