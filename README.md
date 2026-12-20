@@ -122,8 +122,6 @@ GEMINI_MODEL=gemini-3.8-flash        # optional; defaults to gemini-3.8-flash
 UPSTASH_REDIS_REST_URL=https://us1-...upstash.io
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 
-
-
 # Web enrichment (optional)
 GOOGLE_API_KEY=your_google_api_key
 GOOGLE_CSE_ID=your_custom_search_engine_id
