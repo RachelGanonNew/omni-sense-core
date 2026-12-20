@@ -1,172 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getOmniContext } from "@/lib/omnisenseStore";
-import { allowRequest, coerceInsight, scoreConfidence } from "@/lib/validate";
-import { agentAddEvent, agentGet } from "@/lib/agentStore";
-import { addPersonSeen } from "@/lib/memoryStore";
-import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
+import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
+import { GeminiReasoningProvider } from "@/lib/layers/reasoning/gemini-provider";
+import type { ObservationInput } from "@/lib/layers/contracts";
+import { allowRequest } from "@/lib/validate";
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      // Demo mode fallback so public deployments can be explored without a key
-      const body = await req.json().catch(() => ({}));
-      const sample = coerceInsight({
-        insight_type: "Social",
-        observation: "Balanced turn-taking could be improved",
-        analysis: "One voice dominates; others paused. Consider inviting input and clarifying next steps.",
-        action_recommendation:
-          "The Leak: One voice is dominating — others are holding back.\n" +
-          "The Fix: Say: 'Quick check — anyone else want to weigh in before we move on?'\n" +
-          "The Vibe: Open palms, slight lean back.",
-      });
-      sample.confidence = 0.5;
-      agentAddEvent("insight", sample);
-      try {
-        const { preferences } = getOmniContext();
-        await appendInteraction(
-          "omni.analyze.demo",
-          { input: body, output: sample, meta: { mode: "no_api_key" }, preferences: preferences || {} },
-          { maxItems: 800 }
-        );
-      } catch {}
-      return NextResponse.json(sample);
-    }
-    // Simple rate limit per IP
-    const ip = req.headers.get("x-forwarded-for") || "local";
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
     if (!allowRequest(ip, "omni-analyze", 400)) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
+
     const body = await req.json();
-
-    const {
-      audioDynamics, // { intensityPct:number, speaking:boolean, interruption:boolean }
-      visionHints,   // { scene?: string, objects?: string[] }
-      transcript,    // partial ASR text
-      overrideSystemInstruction,
-    } = body || {};
-
-    const { systemInstruction, preferences, historySnippet } = getOmniContext();
-    const sess = agentGet();
-    const fp = sess?.stats?.falsePositives || 0;
-    const imp = sess?.stats?.improvements || 0;
-    let tuning = "";
-    if (fp - imp >= 3) {
-      tuning = "Be more conservative; only output recommendations when highly supported. Prefer observations over strong actions.";
-    } else if (imp - fp >= 3) {
-      tuning = "Be more proactive; suggest specific next actions where appropriate.";
-    }
-    const system = overrideSystemInstruction || systemInstruction;
-    const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 24, maxChars: 2200 });
-
-    // Privacy enforcement
-    const privacy = preferences?.privacyMode || "cloud";
-    if (privacy === "off") {
-      return NextResponse.json({ error: "privacy_off" }, { status: 403 });
-    }
-
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
-
-    const prompt = `${system}
-
-User Context (short): ${JSON.stringify(preferences || {})}
-History Snippet: ${historySnippet || ""}
-
-Live Observations:
-- Audio: ${JSON.stringify(audioDynamics || {})}
-- Vision: ${JSON.stringify(visionHints || {})}
-- Transcript: ${transcript || ""}
-
-LongTermMemory (recent interactions; may be empty):
-${longMemory || ""}
-
-Instructions:
-You are OmniSense — The Tactical Fixer. A high-speed social intelligence engine.
-Your goal: give the user the "Perfect Move" to handle any social friction instantly. Keep analysis minimal, solution maximal.
-Always provide a "Graceful Exit" — give the other person a way to tell the truth without feeling embarrassed.
-
-- Return ONLY a JSON object with keys: insight_type, observation, analysis, action_recommendation.
-- Set insight_type to "Social".
-- Keep it concise and actionable.
-- Avoid sensitive attribute inferences; do not mention biometrics or identity.
-- action_recommendation MUST be EXACTLY 3 short lines:
-  The Leak: 1 sentence on the truth — what is really happening right now.
-  The Fix: The exact action and sentence to solve it NOW. Be specific — give a quote the user can say.
-  The Vibe: 2-3 words on the body language to use (e.g., "Playful wink, lean back").
-${tuning ? `\nTuning: ${tuning}` : ""}
-`;
-
-    // If privacy local mode, avoid cloud calls, return heuristic demo insight
-    if (privacy === "local") {
-      const local = coerceInsight({
-        insight_type: "Strategic",
-        observation: "Local mode enabled — providing generic advice",
-        analysis: "Based on audio dynamics and transcript snippet only.",
-        action_recommendation:
-          "The Leak: Local privacy mode — limited context available.\n" +
-          "The Fix: Say: 'Let's pause — what's the main point here?'\n" +
-          "The Vibe: Calm nod, open hands.",
-      });
-      local.confidence = 0.45;
-      agentAddEvent("insight", local);
-      try {
-        await appendInteraction(
-          "omni.analyze.local",
-          { input: { audioDynamics, visionHints, transcript }, output: local, meta: { privacy }, preferences: preferences || {} },
-          { maxItems: 800 }
-        );
-      } catch {}
-      // Memory: naive person extraction from transcript
-      if (transcript) {
-        const m = transcript.match(/[A-Z][a-z]+\s+[A-Z][a-z]+/g);
-        if (m) m.slice(0, 3).forEach((n: string) => addPersonSeen(n));
-      }
-      return NextResponse.json(local);
-    }
-
-    // Simple retry/backoff for transient failures
-    const genOnce = async () => await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-    let resp: any;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        resp = await genOnce();
-        break;
-      } catch (e) {
-        if (attempt === 2) throw e;
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-      }
-    }
-    let text = resp.response.text().trim();
-
-    // Try to extract JSON
-    const s = text.indexOf("{");
-    const e = text.lastIndexOf("}");
-    if (s >= 0 && e > s) text = text.slice(s, e + 1);
-    const parsed = JSON.parse(text);
-    const coerced = coerceInsight(parsed);
-    const conf = await scoreConfidence(genAI, coerced);
-    coerced.confidence = conf;
-    agentAddEvent("insight", coerced);
-    try {
-      await appendInteraction(
-        "omni.analyze",
-        {
-          input: { audioDynamics, visionHints, transcript },
-          output: coerced,
-          meta: { privacy, ip },
-          preferences: preferences || {},
-        },
-        { maxItems: 800 }
-      );
-    } catch {}
-    if (transcript) {
-      const m = transcript.match(/[A-Z][a-z]+\s+[A-Z][a-z]+/g);
-      if (m) m.slice(0, 3).forEach((n: string) => addPersonSeen(n));
-    }
-    return NextResponse.json(coerced);
-  } catch (e) {
-    return NextResponse.json({ error: "failed" }, { status: 500 });
+    const observation: ObservationInput = {
+      audioDynamics: body?.audioDynamics || {},
+      visionHints: body?.visionHints || {},
+      transcript: typeof body?.transcript === "string" ? body.transcript.slice(0, 4000) : "",
+    };
+    const apiKey = process.env.GEMINI_API_KEY;
+    const provider = apiKey ? new GeminiReasoningProvider(apiKey) : null;
+    const result = await runAnalysisPipeline(observation, provider, body?.overrideSystemInstruction);
+    return NextResponse.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "analysis_failed";
+    if (message === "privacy_off") return NextResponse.json({ error: message }, { status: 403 });
+    return NextResponse.json({ error: "analysis_failed" }, { status: 500 });
   }
 }
