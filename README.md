@@ -122,7 +122,9 @@ GEMINI_MODEL=gemini-3.8-flash        # optional; defaults to gemini-3.8-flash
 UPSTASH_REDIS_REST_URL=https://us1-...upstash.io
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 
- # Development-only local video helper (optional; never enabled in production)\n# OMNISENSE_DEV_VIDEO_PATH=/absolute/path/to/test-video.mp4\n\n# Web enrichment (optional)
+
+
+# Web enrichment (optional)
 GOOGLE_API_KEY=your_google_api_key
 GOOGLE_CSE_ID=your_custom_search_engine_id
 
