@@ -2,16 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import type { ObservationInput } from "@/lib/layers/contracts";
-import { allowRequest } from "@/lib/validate";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import { readJsonBody } from "@/lib/http/request-body";
 
 const MAX_FRAME_CHARS = 1_500_000;
 const MAX_TOTAL_FRAME_CHARS = 7_000_000;
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowRequest(ip, "omni-analyze-frames", 400)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  const rate = await rateLimitRequest(req, "omni-analyze-frames", 8, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, {
+      status: 429,
+      headers: { "Retry-After": String(rate.retryAfter) },
+    });
   }
 
   const body = await readJsonBody(req, 8 * 1024 * 1024);
