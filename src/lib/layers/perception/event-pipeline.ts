@@ -6,7 +6,8 @@ export type PerceptionEvent =
   | { id: string; sessionId: string; timestamp: number; type: "visual_signal"; payload: Pick<VisualContext, "motionLevel" | "sceneChanged" | "sampledAt"> }
   | { id: string; sessionId: string; timestamp: number; type: "transcript_final"; payload: { text: string } };
 
-const MAX_EVENTS = 120;
+const MAX_EVENTS = 360;
+const MAX_SAMPLES = 120;
 const MAX_AGE_MS = 60_000;
 const MAX_FUTURE_SKEW_MS = 2_000;
 const MAX_TRANSCRIPT_CHARS = 500;
@@ -89,5 +90,5 @@ export function perceptionEventsToSamples(events: PerceptionEvent[]): SignalSamp
     if (event.type === "transcript_final") sample.transcript = event.payload.text;
     byTimestamp.set(event.timestamp, sample);
   }
-  return [...byTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_EVENTS);
+  return [...byTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_SAMPLES);
 }
