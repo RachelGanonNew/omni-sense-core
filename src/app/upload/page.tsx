@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 export default function UploadAnalyzePage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -79,7 +80,7 @@ export default function UploadAnalyzePage() {
     <div className="min-h-screen w-full bg-zinc-50 text-zinc-900 dark:bg-black dark:text-zinc-50">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-4">
         <div className="text-sm">OmniSense • Upload Video Analysis</div>
-        <a className="text-xs underline" href="/">Home</a>
+        <Link className="text-xs underline" href="/">Home</Link>
       </header>
 
       <main className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-6 px-6 pb-12 md:grid-cols-2">
