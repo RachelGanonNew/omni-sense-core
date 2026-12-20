@@ -1,4 +1,5 @@
 import { buildAnalysisContext } from "../context/context-builder";
+import { feedbackStats } from "../../feedbackStore";
 import type { ReasoningProvider } from "../contracts";
 import { interactionMemory } from "../memory/interaction-memory";
 import { decideNextStep } from "../decision/decision-gate";
@@ -15,6 +16,7 @@ export async function createLiveSuggestion(
   signals: LiveAudioSignals,
   provider: ReasoningProvider | null,
   recentSamples: SignalSample[] = [],
+  suggestionId?: string,
 ): Promise<string> {
   const context = buildAnalysisContext({});
   if (context.privacy === "off") throw new Error("privacy_off");
@@ -41,7 +43,7 @@ export async function createLiveSuggestion(
   const decision = decideNextStep(worldState, context.privacy);
   const reflex = runReflex(worldState, decision);
   if (reflex) {
-    await interactionMemory.append("suggest.reflex", { audio: worldState.audio }, { suggestion: reflex }, context.user.preferences);
+    await interactionMemory.append("suggest.reflex", { audio: worldState.audio }, { suggestion: reflex }, context.user.preferences, { suggestionId });
     return reflex;
   }
 
@@ -54,6 +56,10 @@ export async function createLiveSuggestion(
   if (!provider) throw new Error("reasoning_provider_unavailable");
 
   const memory = await interactionMemory.buildSnippet(context.user.preferences, 18, 1600);
+  const feedback = feedbackStats("live_suggestion");
+  const feedbackHint = feedback.total >= 5
+    ? `Recent live-suggestion feedback: ${feedback.accuracy >= 0.7 ? "mostly helpful" : "mixed or mostly unhelpful"} (${feedback.up} helpful, ${feedback.down} not helpful). Adjust conservatism accordingly.`
+    : "There is not yet enough live-suggestion feedback to adapt behavior.";
   const prompt = `Role: OmniSense, a respectful social communication assistant.
 Give concise, practical communication guidance based only on the supplied evidence. Do not claim to know another person's intent or emotions. Do not infer identity or sensitive traits. Prefer clarification and de-escalation over confrontation.
 
@@ -71,7 +77,7 @@ ${memory || "(none)"}
 If evidence is insufficient, recommend staying silent rather than inventing an interpretation.`;
   const suggestion = (await provider.generateText(prompt)).trim().slice(0, 500);
   if (suggestion) {
-    await interactionMemory.append("suggest", worldState, { suggestion: suggestion.slice(0, 240) }, context.user.preferences);
+    await interactionMemory.append("suggest", worldState, { suggestion: suggestion.slice(0, 240) }, context.user.preferences, { suggestionId });
   }
   return suggestion;
 }
