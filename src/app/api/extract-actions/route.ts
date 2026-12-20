@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
+    const provider = getReasoningProvider();
+    if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
 
     const { notesText } = await req.json();
     if (!notesText || typeof notesText !== "string") {
       return NextResponse.json({ error: "notesText required" }, { status: 400 });
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
     const prompt = `Extract clear action items from the meeting notes.
 - Output JSON only with this shape:
@@ -25,8 +24,7 @@ export async function POST(req: NextRequest) {
 }
 Notes:\n${notesText}`;
 
-    const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-    const text = resp.response.text();
+    const text = await provider.generateText(prompt);
     // Try to locate JSON in response
     const jsonStart = text.indexOf("{");
     const jsonEnd = text.lastIndexOf("}");
