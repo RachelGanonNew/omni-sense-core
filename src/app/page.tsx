@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBridge } from "../lib/glassesBridge";
 import type { GlassesBridge, SensorSample } from "../lib/glassesBridge";
 import UserJourneyStatus from "../components/UserJourneyStatus";
+import { createAudioTurnDetector } from "../lib/layers/perception/audio-turn-detector";
 
 type Levels = {
   rms: number;
@@ -88,6 +89,7 @@ export default function Home() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const dataRef = useRef<Uint8Array | null>(null);
+  const audioTurnDetectorRef = useRef(createAudioTurnDetector());
   const lastSpeakingRef = useRef<boolean>(false);
   const lastRmsRef = useRef<number>(0);
   const startedAtRef = useRef<number | null>(null);
@@ -102,6 +104,7 @@ export default function Home() {
   const secondaryBtn = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
 
   const stopAudio = useCallback(() => {
+    audioTurnDetectorRef.current.reset();
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     if (analyserRef.current) analyserRef.current.disconnect();
@@ -483,10 +486,9 @@ export default function Home() {
       sumSq += v * v;
     }
     const rms = Math.sqrt(sumSq / dataRef.current.length);
-    const speaking = rms > speakingThreshold;
+    const audioState = audioTurnDetectorRef.current.update(rms, Date.now());
+    const speaking = audioState.speaking;
 
-    const prevSpeaking = lastSpeakingRef.current;
-    const prevRms = lastRmsRef.current;
     levelsRef.current = { rms, speaking };
     // Throttle state updates to ~2/sec to prevent iPhone flickering
     const now2 = Date.now();
@@ -500,6 +502,10 @@ export default function Home() {
 
     if (!paused && speaking && now2 - levelsFlushRef.current < 50) {
       setSpeakingMs((ms) => ms + 500);
+    }
+
+    if (audioState.turnEnded) {
+      setDetections((items) => [{ t: now2, kind: "turn_end", info: "Speech activity paused." }, ...items].slice(0, 8));
     }
 
     lastSpeakingRef.current = speaking;
