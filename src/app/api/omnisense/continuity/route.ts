@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { listRecentInteractions, buildLongMemorySnippet } from "@/lib/longMemory";
 import { listTasks } from "@/lib/taskStore";
@@ -41,13 +41,13 @@ export async function GET(req: NextRequest) {
 
     if (mode === "review") {
       // Monthly/weekly review — needs Gemini
-      const apiKey = process.env.GEMINI_API_KEY;
+      const provider = getReasoningProvider();
       const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 60, maxChars: 4000 });
 
       const pendingTasks = tasks.filter((t) => t.status === "pending" || t.status === "in_progress");
       const completedTasks = tasks.filter((t) => t.status === "done");
 
-      if (!apiKey) {
+      if (!provider) {
         return NextResponse.json({
           mode: "review",
           offline: true,
@@ -60,8 +60,7 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
       const prompt = `You are an autonomous meeting continuity agent. Analyze the user's interaction history and task list to produce a review.
 
@@ -84,8 +83,7 @@ Return ONLY JSON with these keys:
       let text = "";
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-          text = resp.response.text().trim();
+          text = await provider.generateText(prompt);
           break;
         } catch (e) {
           if (attempt === 2) throw e;
