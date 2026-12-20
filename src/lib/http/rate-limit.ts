@@ -30,6 +30,12 @@ function localCheck(key: string, limit: number, windowMs: number): boolean {
   return current.count <= limit;
 }
 
+const INCREMENT_WITH_FIRST_HIT_EXPIRY = [
+  "local count = redis.call('INCR', KEYS[1])",
+  "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end",
+  "return count",
+].join("\n");
+
 export async function rateLimitRequest(
   request: Request,
   scope: string,
@@ -43,20 +49,27 @@ export async function rateLimitRequest(
 
   if (url && token) {
     try {
-      const response = await fetch(url + "/incr/" + encodeURIComponent(key), {
+      // INCR and the first-hit expiry must be atomic. Setting EXPIRE on every
+      // request creates a sliding window and lets sustained traffic extend it
+      // indefinitely; separate INCR/EXPIRE calls can also leave immortal keys.
+      const commandUrl = [
+        url,
+        "eval",
+        encodeURIComponent(INCREMENT_WITH_FIRST_HIT_EXPIRY),
+        "1",
+        encodeURIComponent(key),
+        String(retryAfter),
+      ].join("/");
+      const response = await fetch(commandUrl, {
         method: "POST",
         headers: { Authorization: "Bearer " + token },
       });
       if (!response.ok) throw new Error("rate_limit_store_unavailable");
       const payload = await response.json() as { result?: unknown };
       const count = Number(payload.result);
-      if (!Number.isFinite(count)) throw new Error("rate_limit_store_invalid_response");
-      const seconds = Math.max(1, Math.ceil(windowMs / 1000));
-      const expiry = await fetch(url + "/expire/" + encodeURIComponent(key) + "/" + seconds, {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token },
-      });
-      if (!expiry.ok) throw new Error("rate_limit_expiry_failed");
+      if (!Number.isSafeInteger(count) || count < 1) {
+        throw new Error("rate_limit_store_invalid_response");
+      }
       return { allowed: count <= limit, retryAfter };
     } catch {
       // Keep the service available if Redis is temporarily unavailable.
