@@ -40,13 +40,14 @@ export async function POST(req: NextRequest) {
     ? correction.trim().slice(0, 500)
     : undefined;
 
-  appendFeedback({
+  const saved = appendFeedback({
     t: Date.now(),
     actionId,
     actionType: actionType || "unknown",
     rating: rating as "up" | "down",
     correction: safeCorrection || undefined,
   });
+  if (!saved) return NextResponse.json({ error: "feedback_persistence_failed" }, { status: 500 });
 
   agentAddEvent("system", {
     kind: "autonomous.verify",
