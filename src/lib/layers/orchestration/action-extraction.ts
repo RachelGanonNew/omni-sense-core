@@ -16,12 +16,13 @@ export type ActionExtractionResult = {
   actions: ExtractedAction[];
 };
 
-export async function extractActionItems(notesText: string, provider: ReasoningProvider): Promise<ActionExtractionResult> {
+export async function extractActionItems(notesText: string, provider: ReasoningProvider | null): Promise<ActionExtractionResult> {
   const context = buildAnalysisContext({});
   if (context.privacy === "off") throw new Error("privacy_off");
   if (context.privacy !== "cloud") {
     return { summary: "Local privacy mode is active. Cloud action extraction was not performed.", actions: [] };
   }
+  if (!provider) throw new Error("reasoning_provider_unavailable");
 
   const prompt = `Extract clear action items from the meeting notes.
 - Output JSON only with this shape:
