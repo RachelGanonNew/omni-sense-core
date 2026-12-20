@@ -5,6 +5,7 @@ import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion
 import { normalizePerceptionEvents, perceptionEventsToSamples } from "@/lib/layers/perception/event-pipeline";
 import { readJsonBody } from "@/lib/http/request-body";
 import { rateLimitRequest } from "@/lib/http/rate-limit";
+import { createSuggestionRecord } from "@/lib/suggestionStore";
 
 function parseRecentSamples(value: unknown) {
   const events = normalizePerceptionEvents(value, Date.now());
