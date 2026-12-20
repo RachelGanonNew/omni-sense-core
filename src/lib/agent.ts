@@ -53,6 +53,7 @@ export async function runAgentStep(input: AgentStepInput): Promise<AgentStepOutp
     return demo;
   }
 
+  const activeProvider = provider;
   const sess = agentGet();
   const stats = sess?.stats || {};
 
@@ -136,7 +137,7 @@ INPUTS:
     let lastErr: any = null;
     for (let i = 0; i < attempts; i++) {
       try {
-        return await provider.generateText(prompt);
+        return await activeProvider.generateText(prompt);
       } catch (e: any) {
         lastErr = e;
         await new Promise((r) => setTimeout(r, delay + Math.floor(Math.random() * 100)));
