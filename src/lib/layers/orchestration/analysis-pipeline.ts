@@ -25,7 +25,8 @@ export async function runAnalysisPipeline(
 
   if (context.privacy === "local" || !provider) {
     const result = presentInsight(localInsight(observation));
-    await interactionMemory.append("omni.analyze.local", observation, result, context.user.preferences, { privacy: context.privacy });
+    const { images: _transientImages, ...safeObservation } = observation;
+    await interactionMemory.append("omni.analyze.local", safeObservation, result, context.user.preferences, { privacy: context.privacy });
     agentAddEvent("insight", result);
     return result;
   }
