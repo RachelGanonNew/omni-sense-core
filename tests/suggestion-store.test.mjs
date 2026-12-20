@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transitionSuggestionRecord } from "../src/lib/suggestionStore.ts";
+import { transitionSuggestionRecord } from "../src/lib/suggestionLifecycle.ts";
 
 const pending = {
   id: "2fd0a7f5-842b-4e0d-8f87-25b96d72a1c4",
