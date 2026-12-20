@@ -45,6 +45,7 @@ export type ReasoningRequest = {
 
 export interface ReasoningProvider {
   analyze(request: ReasoningRequest): Promise<Insight>;
+  generateText(prompt: string): Promise<string>;
   scoreConfidence(insight: Insight): Promise<number>;
 }
 
