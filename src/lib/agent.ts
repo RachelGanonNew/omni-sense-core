@@ -22,14 +22,36 @@ export type AgentStepOutput = {
 };
 
 export async function runAgentStep(input: AgentStepInput): Promise<AgentStepOutput> {
+  const { systemInstruction, preferences: prefStore } = getOmniContext();
+  const requestPrivacy = input.preferences?.privacyMode;
+  const storedPrivacy = prefStore?.privacyMode;
+  const privacy = storedPrivacy === "off" || requestPrivacy === "off"
+    ? "off"
+    : storedPrivacy === "local" || requestPrivacy === "local"
+      ? "local"
+      : "cloud";
+  const prefs = { ...(prefStore || {}), ...(input.preferences || {}), privacyMode: privacy };
+
+  // Privacy is enforced before provider construction or any model request.
+  if (privacy !== "cloud") {
+    const local: AgentStepOutput = {
+      thoughts: "Cloud reasoning is disabled by the active privacy setting.",
+      toolCalls: [],
+      final: privacy === "off"
+        ? "Analysis is turned off. No model call or tool execution was performed."
+        : "Local privacy mode is active. Cloud reasoning and agent tools were not used.",
+      level: 2,
+    };
+    agentAddEvent("system", { kind: "agent.step.local", details: { privacy } });
+    return local;
+  }
+
   const provider = getReasoningProvider();
   if (!provider) {
-    const demo: AgentStepOutput = { thoughts: "Demo: no API key present", toolCalls: [], final: "No-op" };
+    const demo: AgentStepOutput = { thoughts: "No reasoning provider is configured.", toolCalls: [], final: "The AI provider is unavailable. No tools were executed." };
     agentAddEvent("system", { kind: "agent.step", details: demo });
     return demo;
   }
-  const { systemInstruction, preferences: prefStore } = getOmniContext();
-  const prefs = input.preferences || prefStore || {};
 
   const sess = agentGet();
   const stats = sess?.stats || {};
