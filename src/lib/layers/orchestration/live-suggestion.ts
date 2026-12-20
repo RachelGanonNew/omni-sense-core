@@ -33,6 +33,8 @@ export async function createLiveSuggestion(
       speaking: signals.speaking === true,
       interruption: signals.interruption === true,
     },
+    vision: undefined,
+    transcript: undefined,
   });
 
   const worldState = buildWorldState(boundedSamples, now);
