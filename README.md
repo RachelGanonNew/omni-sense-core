@@ -1,6 +1,6 @@
 # OmniSense Core
 
-> **A live social translator that turns real‑world interactions into coaching and autonomous action.**
+> **A multimodal interaction-assistance prototype with structured coaching and reviewed action proposals.**
 
 Proactive, privacy-first multimodal **Cognitive Second Brain** for meetings, classrooms, and daily life.  
 Built with **Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Gemini API**.
@@ -14,7 +14,7 @@ Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 - **🧠 Marathon Agent**: Autonomous Planner + Action Queue + long‑term memory form a background agent that keeps drafting goals, creating tasks, and maintaining continuity across days of interactions.
 - **👨‍🏫 Real‑Time Teacher**: Live mic/cam + glasses sensors drive streaming “social translation” — a 4‑line script that explains the vibe, hidden meaning, social red flags, and what to say next.
-- **☯️ Vibe Engineering**: Thought signatures, verification tools, synthetic eval (`/api/evaluate`), and audit artifacts create a closed feedback loop that continuously measures and improves behavior.
+- **Evaluation and feedback**: verification feedback, evaluation endpoints, and audit artifacts provide signals for review and prompt calibration; they do not constitute model training or a validated continuous-improvement system.
 
 OmniSense is an evolving multimodal assistant prototype with shared analysis, orchestration, and memory layers. Production claims depend on completing authentication, tenant isolation, durable persistence, and end-to-end validation.
 
@@ -72,7 +72,7 @@ flowchart TD
 
 ### Self-Verification Loop
 
-Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.jsonl` and `feedbackStats()` calculates accuracy. When accuracy drops below 70%, future prompts automatically become more conservative. This creates a **closed-loop learning system**.
+Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.jsonl` and `feedbackStats()` calculates accuracy. When accuracy drops below 70%, future prompts automatically become more conservative. This provides feedback-informed prompt calibration; it is not model training.
 
 ### Session Continuity
 
@@ -153,14 +153,14 @@ npm run lint     # ESLint
 
 ### Core Capabilities
 
-- **Real-time Social Translation** — Subtext, sarcasm, and non-verbal cue detection with structured 4-line coaching output (Vibe / Hidden Meaning / Social Red Flags / Social Script) designed to be spoken in your ear or read at a glance.
+- **Interaction coaching** — structured suggestions based on supplied context and bounded audio/visual heuristics. The system cannot reliably detect sarcasm, hidden meaning, emotion, or intent from these signals.
 - **Autonomous Planner ("Marathon Agent")** — Always‑ready agent that turns a goal into multi-step tool calls (`web.search`, `tasks.create`, `calendar.create_event`, `notes.write`) and logs thought signatures, accuracy, and verification for each step.
 - **Auto Follow-ups** — Background drafts of follow-up plans and notes from `/api/agent/report`; one click turns them into structured tasks, calendar links, and documents via the **Action Queue**.
-- **Long-term Memory** — Every interaction (analyze, suggest, agent step, autonomous action) is persisted via **Upstash Redis** (`omni:long_memory:v1` key) with local JSONL fallback; memory snippets are injected into all prompts so guidance adapts over weeks.
+- **Interaction memory** — selected interactions can be persisted to Upstash Redis when configured, with local JSONL fallback. Other filesystem-backed stores may be ephemeral on serverless deployments; persistence is not guaranteed for every interaction.
 - **Policy Engine ("Brain")** — AI-generated short-lived policies with triggers, actions, safeguards, cooldowns, and verification claims; evaluated against live observations to keep behavior safe and consistent.
 - **Confidence Scoring** — A second Gemini call self-scores each insight (0–1) for clarity, actionability, and safety, feeding into UI bars and conservative vs. proactive tuning.
 - **Evaluation System** — Dynamically generated synthetic scenarios with rubric scoring across 4 competencies (high reasoning, chain of command, location awareness, social interaction).
-- **AI Glasses Integration** — Simulated sensor bridge (head motion, brightness, temperature) with a `VendorX` placeholder for real SDK integration. Glasses signals influence engagement, dominance, and “awkward silence” detectors.
+- **AI glasses bridge prototype** — simulated sensor bridge and a `VendorX` placeholder; real hardware integration and validated engagement detection are not implemented.
 - **Phone Camera Pairing** — WebRTC signaling via server-side session store; desktop receives video from phone camera so you can wear your phone as a body camera and see live coaching on your laptop.
 - **Conversational Voice** — Streaming micro-coaching via browser speech synthesis when in Voice mode (earphones recommended).
 - **PWA Support** — Service worker registration, `manifest.json`, and iOS safe-area handling.
