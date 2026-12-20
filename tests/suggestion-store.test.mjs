@@ -43,6 +43,7 @@ test("records accepted, dismissed and ignored outcomes once", async () => {
     const result = transitionSuggestionOutcome(pending, outcome, 2_000);
     assert.equal(result.result, "recorded");
     assert.equal(result.record?.status, outcome);
+    assert.equal(result.record?.finalizedAt, 2_000);
     assert.equal(
       transitionSuggestionOutcome(result.record, "ignored", 3_000).result,
       "already_rated",
