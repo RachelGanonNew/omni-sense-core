@@ -4,6 +4,7 @@ import { createBridge } from "../lib/glassesBridge";
 import type { GlassesBridge, SensorSample } from "../lib/glassesBridge";
 import UserJourneyStatus from "../components/UserJourneyStatus";
 import { createAudioTurnDetector } from "../lib/layers/perception/audio-turn-detector";
+import { createFrameChangeDetector } from "../lib/layers/perception/frame-change-detector";
 
 type Levels = {
   rms: number;
@@ -90,6 +91,8 @@ export default function Home() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const dataRef = useRef<Uint8Array | null>(null);
   const audioTurnDetectorRef = useRef(createAudioTurnDetector());
+  const frameChangeDetectorRef = useRef(createFrameChangeDetector());
+  const visualSignalRef = useRef({ available: false, motionLevel: 0, changed: false, sampledAt: 0 });
   const lastSpeakingRef = useRef<boolean>(false);
   const lastRmsRef = useRef<number>(0);
   const startedAtRef = useRef<number | null>(null);
@@ -104,6 +107,8 @@ export default function Home() {
 
   const stopAudio = useCallback(() => {
     audioTurnDetectorRef.current.reset();
+    frameChangeDetectorRef.current.reset();
+    visualSignalRef.current = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     if (analyserRef.current) analyserRef.current.disconnect();
@@ -485,8 +490,10 @@ export default function Home() {
       sumSq += v * v;
     }
     const rms = Math.sqrt(sumSq / dataRef.current.length);
-    const audioState = audioTurnDetectorRef.current.update(rms, Date.now());
+    const tickNow = Date.now();
+    const audioState = audioTurnDetectorRef.current.update(rms, tickNow);
     const speaking = audioState.speaking;
+    visualSignalRef.current = frameChangeDetectorRef.current.sample(videoRef.current, tickNow);
 
     levelsRef.current = { rms, speaking };
     // Throttle state updates to ~2/sec to prevent iPhone flickering
@@ -530,7 +537,13 @@ export default function Home() {
             speaking: curLevels.speaking,
             interruption: false,
           },
-          visionHints: { scene: "meeting", sensors: sensorRef.current ? { ...sensorRef.current, engagement } : undefined },
+          visionHints: {
+            scene: "meeting",
+            motionLevel: visualSignalRef.current.motionLevel,
+            sceneChanged: visualSignalRef.current.changed,
+            sampledAt: visualSignalRef.current.sampledAt,
+            sensors: sensorRef.current ? { ...sensorRef.current, engagement } : undefined,
+          },
           transcript: notes.slice(0, 220),
         };
 
@@ -574,6 +587,13 @@ export default function Home() {
               },
               ...(index === samples.length - 1 && notes.trim()
                 ? { transcript: notes.slice(0, 500) }
+                : {}),
+              ...(index === samples.length - 1 && visualSignalRef.current.available
+                ? { vision: {
+                    scene: "camera frame",
+                    motionLevel: visualSignalRef.current.motionLevel,
+                    sceneChanged: visualSignalRef.current.changed,
+                  } }
                 : {}),
             }));
             const response = await fetch("/api/suggest", {
@@ -763,6 +783,8 @@ export default function Home() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: cameraFacing } });
       streamRef.current = stream;
+      frameChangeDetectorRef.current.reset();
+      visualSignalRef.current = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
