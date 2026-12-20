@@ -16,6 +16,8 @@ export type ObservationInput = {
   audioDynamics?: AudioFeatures;
   visionHints?: VisualContext;
   transcript?: string;
+  /** Transient base64 image input; never persist this to interaction memory. */
+  images?: Array<{ mimeType: string; data: string }>;
 };
 
 export type UserContext = {
