@@ -495,7 +495,7 @@ The runtime architecture is separate from the source-code layer architecture abo
 | L5b Reflex | Deterministic low-latency response for narrow observable signals | `layers/reflex/reflex-engine.ts`; currently covers interruption and high speaking intensity only |
 | L5c Cloud LLM | Contextual reasoning for evidence requiring language/visual interpretation | `layers/reasoning/gemini-provider.ts` via provider factory |
 | L6 Delivery | Return concise suggestions to the UI | `layers/orchestration/live-suggestion.ts` and `/api/suggest`; delivery is currently an API response, not a whisper/HUD transport |
-| L7 Feedback | Record accepted/dismissed/ignored outcomes and improve future behavior | Existing feedback stores and agent feedback; complete per-suggestion correlation/learning is not implemented |
+| L7 Feedback | Record whether suggestions and actions were useful and calibrate future outputs | `feedbackStore.ts`, autonomous action ratings, live-suggestion UUIDs and ratings; live feedback influences prompt conservatism after 5+ ratings, but this is prompt calibration, not model training or causal evaluation |
 | L8 Privacy | Enforce local/cloud/off data paths | Context builder, privacy-aware memory, decision gate and route guards; consent UX and enforcement still need end-to-end verification |
 
 ### Live suggestion decision flow
@@ -520,7 +520,7 @@ The browser audio loop now uses a small hysteresis-based RMS detector (start/sto
 
 1. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
 2. Add a multi-person event tracker and temporal reasoning over sustained interactions rather than relying only on a rolling signal reducer.
-3. Add per-suggestion IDs and explicit accepted/dismissed/ignored feedback correlation.
+3. Add a durable user-scoped suggestion registry and outcome lifecycle (accepted/dismissed/ignored/expired) so feedback can be verified and evaluated across sessions.
 4. Add authenticated user identity before introducing user-scoped world-state or memory persistence. Never trust a client-provided user ID as an authorization boundary.
 5. Replace process/local-file state with a durable tenant-aware database before multi-user production deployment.
 6. Add unit tests for window expiry, ordering, payload bounds, privacy modes, gate decisions and reflex outputs, plus browser E2E tests for capture/stop/consent behavior.
