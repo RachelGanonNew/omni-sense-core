@@ -1,15 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { rateLimitRequest } from "../src/lib/http/rate-limit.ts";
 
-function request(ip: string, forwardedFor?: string): Request {
+function request(ip, forwardedFor) {
   const headers = new Headers({ "x-real-ip": ip });
   if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
   return new Request("https://example.test/api/suggest", { headers });
 }
 
 test("local fallback allows exactly the configured number of requests", async () => {
-  const scope = "unit-threshold-" + crypto.randomUUID();
+  const scope = "unit-threshold-" + randomUUID();
   const req = request("192.0.2.10");
   const results = await Promise.all(
     Array.from({ length: 4 }, () => rateLimitRequest(req, scope, 3, 60_000)),
@@ -20,7 +21,7 @@ test("local fallback allows exactly the configured number of requests", async ()
 });
 
 test("rate limits are isolated by scope and client address", async () => {
-  const scope = "unit-isolation-" + crypto.randomUUID();
+  const scope = "unit-isolation-" + randomUUID();
   const first = request("192.0.2.11", "198.51.100.7, 203.0.113.2");
   const second = request("192.0.2.12");
   const firstResult = await rateLimitRequest(first, scope, 1, 30_000);
@@ -35,7 +36,7 @@ test("rate limits are isolated by scope and client address", async () => {
 });
 
 test("uses the first forwarded address when real-ip is absent", async () => {
-  const scope = "unit-forwarded-" + crypto.randomUUID();
+  const scope = "unit-forwarded-" + randomUUID();
   const forwarded = new Request("https://example.test", {
     headers: { "x-forwarded-for": "198.51.100.10, 198.51.100.11" },
   });
