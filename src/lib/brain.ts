@@ -2,12 +2,13 @@ import { executeTool } from "./tools";
 import { Policy, listPolicies, markPolicyFired, removeExpiredPolicies } from "./policyStore";
 
 function privacyAllowed(policy: Policy, privacy: string) {
-  if (!policy.safeguards?.privacy) return true;
-  const p = policy.safeguards.privacy;
-  if (p === "off") return true;
-  if (p === "local") return privacy === "local" || privacy === "cloud";
-  if (p === "cloud") return privacy === "cloud";
-  return true;
+  if (privacy === "off") return false;
+  const scope = policy.safeguards?.privacy;
+  if (scope === "off") return false;
+  if (scope === "local") return privacy === "local";
+  if (scope === "cloud") return privacy === "cloud";
+  // Policies without an explicit privacy scope are not executable.
+  return false;
 }
 
 function cooldownOk(policy: Policy, now: number) {
