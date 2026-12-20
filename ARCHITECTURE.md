@@ -478,3 +478,49 @@ Client / UI
 The refactor/layered-pipeline branch introduces src/lib/layers/ with shared contracts, a context builder, interaction-memory adapter, Gemini reasoning provider, provider factory, insight presenter, and analysis orchestration pipeline. Live analysis, frame analysis, and streaming analysis delegate to the shared pipeline. Agent planning, policy proposal, action extraction, meeting reports, continuity reviews, autonomous action extraction, live suggestions, and evaluation generation now use the shared reasoning-provider abstraction rather than constructing Gemini clients in route handlers or agent orchestration. Meeting report creation, action extraction, live suggestions, policy proposals, and continuity reviews have also been moved into dedicated orchestration use-case modules. Their API routes now primarily handle HTTP parsing, dependency lookup, and response mapping.
 
 This is still an incremental migration of the full application. The reasoning boundary is centralized, but some use cases still coordinate their own context and persistence directly rather than being represented as dedicated orchestration services. Existing filesystem-backed stores also remain in place; production persistence and cross-instance consistency are separate concerns. The UI and browser media-capture code have not yet been decomposed.
+
+---
+
+## 12. Real-time runtime architecture (target and current implementation)
+
+The runtime architecture is separate from the source-code layer architecture above. The source-code layers (contracts, context, memory, reasoning, orchestration, presentation) remain the implementation foundation; this section maps the edge-first product flow to those modules.
+
+| Runtime layer | Responsibility | Current code |
+|---|---|---|
+| L1 Capture | Browser camera/microphone capture and bounded signal submission | Existing browser capture and API ingestion; capture scheduling is still client-owned |
+| L2 Perception | Cheap local audio/vision signals and optional richer perception | Existing client audio heuristics and frame endpoint; dedicated local VAD/pose/person detector is not yet implemented |
+| L3 World State | Rolling, time-bounded representation of recent signals | `layers/world-state/world-state.ts`; accepts up to 120 samples from a 60-second window, keeps bounded transcript and visual hints |
+| L4 Memory | Longer-lived user-approved interaction context | `layers/memory/interaction-memory.ts` and `longMemory.ts`; user/tenant isolation and durable storage remain blockers |
+| L5a Decision Gate | Choose off, silent, local reflex, or cloud reasoning | `layers/decision/decision-gate.ts` |
+| L5b Reflex | Deterministic low-latency response for narrow observable signals | `layers/reflex/reflex-engine.ts`; currently covers interruption and high speaking intensity only |
+| L5c Cloud LLM | Contextual reasoning for evidence requiring language/visual interpretation | `layers/reasoning/gemini-provider.ts` via provider factory |
+| L6 Delivery | Return concise suggestions to the UI | `layers/orchestration/live-suggestion.ts` and `/api/suggest`; delivery is currently an API response, not a whisper/HUD transport |
+| L7 Feedback | Record accepted/dismissed/ignored outcomes and improve future behavior | Existing feedback stores and agent feedback; complete per-suggestion correlation/learning is not implemented |
+| L8 Privacy | Enforce local/cloud/off data paths | Context builder, privacy-aware memory, decision gate and route guards; consent UX and enforcement still need end-to-end verification |
+
+### Live suggestion decision flow
+
+```
+Browser signal samples (optional rolling history)
+  -> /api/suggest (bounded request validation)
+  -> buildWorldState (last 60 seconds, max 120 samples)
+  -> decideNextStep
+       off      -> reject
+       silent   -> return no suggestion
+       reflex   -> deterministic local suggestion, no LLM call
+       cloud    -> Gemini contextual suggestion
+  -> concise response to browser
+```
+
+The world-state builder is an ephemeral reducer, not a persistent session store. The browser may submit `recentSamples`; the server bounds and validates them. If the browser sends only the current sample, the state is correspondingly limited to that sample. Do not interpret this as continuous server-side capture.
+
+### Current limitations and next implementation steps
+
+1. Add browser-side rolling sample aggregation and send a bounded `recentSamples` window to `/api/suggest`.
+2. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
+3. Add per-suggestion IDs and explicit accepted/dismissed/ignored feedback correlation.
+4. Add authenticated user identity before introducing user-scoped world-state or memory persistence. Never trust a client-provided user ID as an authorization boundary.
+5. Replace process/local-file state with a durable tenant-aware database before multi-user production deployment.
+6. Add unit tests for window expiry, ordering, payload bounds, privacy modes, gate decisions and reflex outputs, plus browser E2E tests for capture/stop/consent behavior.
+
+This runtime flow is an incremental implementation, not a claim that the product already has production-grade edge perception, HUD delivery, or multi-tenant privacy isolation.
