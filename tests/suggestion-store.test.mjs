@@ -36,3 +36,16 @@ test("does not mutate the pending record", () => {
   assert.equal(pending.status, "pending");
   assert.equal(result.record?.status, "rated");
 });
+
+test("records accepted, dismissed and ignored outcomes once", async () => {
+  const { transitionSuggestionOutcome } = await import("../src/lib/suggestionLifecycle.ts");
+  for (const outcome of ["accepted", "dismissed", "ignored"]) {
+    const result = transitionSuggestionOutcome(pending, outcome, 2_000);
+    assert.equal(result.result, "recorded");
+    assert.equal(result.record?.status, outcome);
+    assert.equal(
+      transitionSuggestionOutcome(result.record, "ignored", 3_000).result,
+      "already_rated",
+    );
+  }
+});
