@@ -1,4 +1,5 @@
 import type { ReasoningProvider } from "../contracts";
+import { buildAnalysisContext } from "../context/context-builder";
 
 type TaskSummary = { title: string };
 type FeedbackSummary = { total: number; accuracy: number };
@@ -16,8 +17,10 @@ export async function createContinuityReview(
   provider: ReasoningProvider | null,
 ) {
   const { interactionCount, pendingTasks, completedTasks, feedback, longMemory } = input;
+  const context = buildAnalysisContext({});
+  if (context.privacy === "off") throw new Error("privacy_off");
 
-  if (!provider) {
+  if (context.privacy !== "cloud" || !provider) {
     return {
       mode: "review" as const,
       offline: true,
