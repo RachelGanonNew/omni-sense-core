@@ -68,6 +68,12 @@ export function buildWorldState(
     vision: {
       ...(typeof latest?.vision?.scene === "string" ? { scene: latest.vision.scene.slice(0, 300) } : {}),
       ...(visionObjects.length ? { objects: visionObjects } : {}),
+      ...(typeof latest?.vision?.motionLevel === "number" && Number.isFinite(latest.vision.motionLevel)
+        ? { motionLevel: Math.max(0, Math.min(1, latest.vision.motionLevel)) } : {}),
+      ...(typeof latest?.vision?.sceneChanged === "boolean"
+        ? { sceneChanged: latest.vision.sceneChanged } : {}),
+      ...(typeof latest?.vision?.sampledAt === "number" && Number.isFinite(latest.vision.sampledAt)
+        ? { sampledAt: latest.vision.sampledAt } : {}),
     },
     transcript: transcripts.join(" ").slice(-2_000),
     evidence: { hasAudio, hasVision, hasTranscript },
