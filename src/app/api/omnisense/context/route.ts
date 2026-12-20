@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import { getOmniContext, setOmniContext } from "@/lib/omnisenseStore";
 import { readJsonBody } from "@/lib/http/request-body";
 
@@ -12,6 +13,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "context-update", 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  }
   const body = await readJsonBody(req, 24 * 1024);
   if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
 
