@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
-import { coerceInsight, scoreConfidence } from "@/lib/validate";
+import { coerceInsight } from "@/lib/validate";
 
 function extractJsonBlock(text: string): string {
   const s = text.indexOf("{");
