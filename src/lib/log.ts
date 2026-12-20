@@ -1,8 +1,8 @@
 import fs from "fs";
-import path from "path";
+import { dataPath, getDataDir } from "./dataDir";
 
-const dataDir = path.join(process.cwd(), ".data");
-const logFile = path.join(dataDir, "agent.log");
+const dataDir = getDataDir();
+const logFile = dataPath("agent.log");
 
 function ensureDir() {
   try {
