@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
-import { GeminiReasoningProvider } from "@/lib/layers/reasoning/gemini-provider";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import type { ObservationInput } from "@/lib/layers/contracts";
 import { allowRequest } from "@/lib/validate";
 
@@ -35,8 +35,7 @@ export async function POST(req: NextRequest) {
       visionHints: { scene: "user-provided video frames", objects: [] },
       images,
     };
-    const apiKey = process.env.GEMINI_API_KEY;
-    const provider = apiKey ? new GeminiReasoningProvider(apiKey) : null;
+    const provider = getReasoningProvider();
     const result = await runAnalysisPipeline(observation, provider, body?.overrideSystemInstruction);
     return NextResponse.json(result);
   } catch (error) {
