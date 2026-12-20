@@ -5,7 +5,7 @@ export type ReportSession = {
   id: string;
   startedAt?: number;
   endedAt?: number;
-  stats?: Record<string, unknown>;
+  stats?: object;
   events?: Array<{ type: string; data: unknown }>;
 };
 
