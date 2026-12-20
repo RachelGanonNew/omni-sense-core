@@ -1,94 +1,47 @@
 import { NextRequest } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getOmniContext } from "@/lib/omnisenseStore";
-import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
+import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
+import { GeminiReasoningProvider } from "@/lib/layers/reasoning/gemini-provider";
+import type { ObservationInput } from "@/lib/layers/contracts";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return new Response("Missing GEMINI_API_KEY", { status: 500 });
+  try {
+    const body = await req.json();
+    const observation: ObservationInput = {
+      audioDynamics: body?.audioDynamics || {},
+      visionHints: body?.visionHints || {},
+      transcript: typeof body?.transcript === "string" ? body.transcript.slice(0, 4000) : "",
+    };
+    const apiKey = process.env.GEMINI_API_KEY;
+    const provider = apiKey ? new GeminiReasoningProvider(apiKey) : null;
+    const insight = await runAnalysisPipeline(observation, provider, body?.overrideSystemInstruction);
+
+    const stream = new ReadableStream({
+      start(controller) {
+        const encoder = new TextEncoder();
+        controller.enqueue(encoder.encode("event: insight\n"));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(insight)}\n\n`));
+        controller.enqueue(encoder.encode("event: done\n"));
+        controller.enqueue(encoder.encode("data: end\n\n"));
+        controller.close();
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "analysis_failed";
+    const status = message === "privacy_off" ? 403 : 500;
+    return new Response(JSON.stringify({ error: message === "privacy_off" ? message : "analysis_failed" }), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
   }
-
-  const { audioDynamics, visionHints, transcript, overrideSystemInstruction } = await req.json();
-  const { systemInstruction, preferences, historySnippet } = getOmniContext();
-  const system = overrideSystemInstruction || systemInstruction;
-  const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 18, maxChars: 1600 });
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
-
-  const prompt = `${system}
-
-User Context (short): ${JSON.stringify(preferences || {})}
-History Snippet: ${historySnippet || ""}
-
-Live Observations:
-- Audio: ${JSON.stringify(audioDynamics || {})}
-- Vision: ${JSON.stringify(visionHints || {})}
-- Transcript: ${transcript || ""}
-
-LongTermMemory (recent interactions; may be empty):
-${longMemory || ""}
-
-Instructions:
-You are OmniSense — The Tactical Fixer. A high-speed social intelligence engine.
-Your goal: give the user the "Perfect Move" to handle any social friction instantly. Keep analysis minimal, solution maximal.
-Always provide a "Graceful Exit" — give the other person a way to tell the truth without feeling embarrassed.
-
-- Return ONLY a JSON object with keys: insight_type, observation, analysis, action_recommendation.
-- Set insight_type to "Social".
-- Keep it concise and actionable.
-- Avoid sensitive attribute inferences; do not mention biometrics or identity.
-- action_recommendation MUST be EXACTLY 3 short lines:
-  The Leak: 1 sentence on the truth — what is really happening right now.
-  The Fix: The exact action and sentence to solve it NOW. Be specific — give a quote the user can say.
-  The Vibe: 2-3 words on the body language to use (e.g., "Playful wink, lean back").
-`;
-
-  const stream = new ReadableStream({
-    async start(controller) {
-      try {
-        const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-        let text = resp.response.text().trim();
-        const s = text.indexOf("{");
-        const e = text.lastIndexOf("}");
-        if (s >= 0 && e > s) text = text.slice(s, e + 1);
-        // SSE format: data: <json>\n\n
-        controller.enqueue(new TextEncoder().encode(`event: insight\n`));
-        controller.enqueue(new TextEncoder().encode(`data: ${text}\n\n`));
-        try {
-          await appendInteraction(
-            "omni.analyze.stream",
-            {
-              input: { audioDynamics, visionHints, transcript },
-              output: { insight: text },
-              meta: { privacy: preferences?.privacyMode || "cloud" },
-              preferences: preferences || {},
-            },
-            { maxItems: 800 }
-          );
-        } catch {}
-        controller.enqueue(new TextEncoder().encode(`event: done\n`));
-        controller.enqueue(new TextEncoder().encode(`data: end\n\n`));
-        controller.close();
-      } catch (err: any) {
-        const errMsg = err?.message || String(err);
-        console.error("[stream] Gemini error:", errMsg);
-        controller.enqueue(new TextEncoder().encode(`event: error\n`));
-        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ error: errMsg })}\n\n`));
-        controller.close();
-      }
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
-  });
 }
