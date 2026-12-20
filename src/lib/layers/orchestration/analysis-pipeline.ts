@@ -5,13 +5,21 @@ import { interactionMemory } from "../memory/interaction-memory";
 import { presentInsight } from "../presentation/insight-presenter";
 
 function localInsight(observation: ObservationInput): Insight {
-  const hasSignals = Boolean(observation.transcript || observation.audioDynamics || observation.visionHints);
+  const hasMetadata = Boolean(
+    observation.transcript ||
+    Object.keys(observation.audioDynamics || {}).length ||
+    Object.keys(observation.visionHints || {}).length
+  );
   return {
     insight_type: "Social",
-    observation: hasSignals ? "Local mode is using only the signals available on this device." : "No usable interaction signals were supplied.",
-    analysis: "Cloud reasoning is disabled. This result is a limited heuristic response, not an interpretation of another person's intent.",
+    observation: observation.images?.length
+      ? "Image frames were received, but visual content was not interpreted without the reasoning provider."
+      : hasMetadata
+        ? "Only the supplied audio and text metadata is available to this fallback."
+        : "No usable interaction signals were supplied.",
+    analysis: "No external reasoning model was called. This is a limited fallback, not an interpretation of another person's intent.",
     action_recommendation: "Pause and observe what was actually said.\nAsk a clear, neutral question if something is unclear.\nGive everyone room to respond.",
-    confidence: 0.35,
+    confidence: 0.25,
   };
 }
 
