@@ -58,3 +58,13 @@ test("folds typed events into bounded world-state samples", () => {
     transcript: "hello",
   });
 });
+
+test("replaces blank IDs and rejects out-of-window visual sample timestamps", () => {
+  const events = normalizePerceptionEvents([
+    { id: "   ", timestamp: 9_900, vision: { motionLevel: 0.3, sampledAt: -100_000 } },
+  ], 10_000);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "visual_signal");
+  assert.notEqual(events[0].id, ":visual");
+  assert.equal(events[0].type === "visual_signal" ? events[0].payload.sampledAt : undefined, undefined);
+});
