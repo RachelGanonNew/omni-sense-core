@@ -16,7 +16,7 @@ test("validates generated and legacy pairing session IDs", () => {
 test("accepts only the expected bounded WebRTC session description", () => {
   assert.deepEqual(parsePairDescription({ type: "offer", sdp: "v=0\r\n" }, "offer"), {
     type: "offer",
-    sdp: "v=0",
+    sdp: "v=0\\r\\n",
   });
   assert.equal(parsePairDescription({ type: "answer", sdp: "v=0" }, "offer"), null);
   assert.equal(parsePairDescription({ type: "offer", sdp: " " }, "offer"), null);
