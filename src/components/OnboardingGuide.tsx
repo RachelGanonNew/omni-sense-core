@@ -83,6 +83,8 @@ export default function OnboardingGuide({ onComplete, currentStep = 0, onStepCha
   useEffect(() => {
     if (step.targetSelector) {
       const element = document.querySelector(step.targetSelector);
+      // This effect synchronizes the current DOM target for the tour spotlight.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setHighlightedElement(element || null);
       
       if (element) {

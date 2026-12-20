@@ -4,6 +4,7 @@ import path from "path";
 import { agentGet } from "@/lib/agentStore";
 import { listTasks } from "@/lib/taskStore";
 import { readRecentLogs } from "@/lib/log";
+import { dataPath } from "@/lib/dataDir";
 
 export async function GET() {
   try {
@@ -13,7 +14,7 @@ export async function GET() {
     const logs = logsRaw.map((l) => {
       try { return JSON.parse(l); } catch { return l; }
     });
-    const verifyDir = path.join(process.cwd(), ".data", "verify");
+    const verifyDir = dataPath("verify");
     const stepsFile = path.join(verifyDir, "steps.jsonl");
     let verifySteps: any[] = [];
     if (fs.existsSync(stepsFile)) {

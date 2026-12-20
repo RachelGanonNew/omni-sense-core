@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import fs from "fs";
 import path from "path";
+import { dataPath } from "@/lib/dataDir";
 
 export async function GET(_req: NextRequest) {
   try {
-    const dir = path.join(process.cwd(), ".data", "verify");
+    const dir = dataPath("verify");
     if (!fs.existsSync(dir)) {
       return new Response("No reports", { status: 404, headers: { "content-type": "text/plain" } });
     }

@@ -1,142 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getOmniContext } from "@/lib/omnisenseStore";
-import { allowRequest, coerceInsight, scoreConfidence } from "@/lib/validate";
-import { agentAddEvent } from "@/lib/agentStore";
-import { addPersonSeen } from "@/lib/memoryStore";
-import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
+import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
+import type { ObservationInput } from "@/lib/layers/contracts";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
+import { readJsonBody } from "@/lib/http/request-body";
+
+const MAX_FRAME_CHARS = 1_500_000;
+const MAX_TOTAL_FRAME_CHARS = 7_000_000;
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "omni-analyze-frames", 8, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, {
+      status: 429,
+      headers: { "Retry-After": String(rate.retryAfter) },
+    });
+  }
+
+  const body = await readJsonBody(req, 8 * 1024 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
+
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    const ip = req.headers.get("x-forwarded-for") || "local";
-    if (!allowRequest(ip, "omni-analyze-frames", 400)) {
-      return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-    }
+    const value = body.value as Record<string, unknown>;
+    const frames = Array.isArray(value.frames) ? value.frames.slice(0, 12) : [];
+    if (!frames.length) return NextResponse.json({ error: "frames array required" }, { status: 400 });
 
-    const body = await req.json();
-    const frames: { dataUrl?: string; base64?: string; mime?: string }[] = body?.frames || [];
-    const transcript: string = body?.transcript || "";
-    const overrideSystemInstruction: string | undefined = body?.overrideSystemInstruction;
+    const images: Array<{ mimeType: string; data: string }> = [];
+    let totalChars = 0;
+    for (const frameValue of frames) {
+      if (!frameValue || typeof frameValue !== "object" || Array.isArray(frameValue)) continue;
+      const frame = frameValue as Record<string, unknown>;
+      let mimeType = typeof frame.mime === "string" ? frame.mime : "image/png";
+      let data = typeof frame.base64 === "string" ? frame.base64 : "";
 
-    if (!Array.isArray(frames) || frames.length === 0) {
-      return NextResponse.json({ error: "frames array required" }, { status: 400 });
-    }
-
-    const { systemInstruction, preferences, historySnippet } = getOmniContext();
-    const system = overrideSystemInstruction || systemInstruction;
-    const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 18, maxChars: 1600 });
-
-    // Privacy enforcement
-    const privacy = preferences?.privacyMode || "cloud";
-    if (privacy === "off") {
-      return NextResponse.json({ error: "privacy_off" }, { status: 403 });
-    }
-
-    if (!apiKey || privacy === "local") {
-      const sample = coerceInsight({
-        insight_type: "Logistical",
-        observation: "Video frames suggest fragmented attention and side-chatter",
-        analysis: "Energy appears low; timeboxing decisions and a quick break may help.",
-        action_recommendation: "Pause 5 minutes, then capture 3 decisions with owners and dates.",
-      });
-      sample.confidence = 0.5;
-      agentAddEvent("insight", { source: "frames-demo", transcript: transcript.slice(0, 200), ...sample });
-      try {
-        await appendInteraction(
-          "omni.analyze_frames.local",
-          {
-            input: { frames: frames.length, transcript: transcript.slice(0, 1000) },
-            output: sample,
-            meta: { privacy, ip },
-            preferences: preferences || {},
-          },
-          { maxItems: 800 }
-        );
-      } catch {}
-      if (transcript) {
-        const m = transcript.match(/[A-Z][a-z]+\s+[A-Z][a-z]+/g);
-        if (m) m.slice(0, 3).forEach((n: string) => addPersonSeen(n));
-      }
-      return NextResponse.json(sample);
-    }
-
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
-
-    // Build parts with inline images
-    const imageParts = frames.slice(0, 12).map((f) => {
-      let mimeType = f.mime || "image/png";
-      let b64 = f.base64;
-      if (!b64 && f.dataUrl) {
-        const m = f.dataUrl.match(/^data:(.*?);base64,(.*)$/);
-        if (m) {
-          mimeType = m[1] || mimeType;
-          b64 = m[2];
+      if (!data && typeof frame.dataUrl === "string") {
+        const match = frame.dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+        if (match) {
+          mimeType = match[1];
+          data = match[2];
         }
       }
-      if (!b64) return null as any;
-      return { inlineData: { mimeType, data: b64 } };
-    }).filter(Boolean) as any[];
 
-    const header = `${system}
-
-User Context (short): ${JSON.stringify(preferences || {})}
-History Snippet: ${historySnippet || ""}
-
-LongTermMemory (recent interactions; may be empty):
-${longMemory || ""}
-
-Instructions:
-- Analyze the set of frames together with transcript (if any).
-- Return ONLY JSON with keys: insight_type, observation, analysis, action_recommendation.
-- Be concise, proactive, and avoid sensitive attribute inferences.`;
-
-    const contents: any[] = [
-      { role: "user", parts: [{ text: header }] },
-    ];
-    if (imageParts.length) {
-      contents.push({ role: "user", parts: imageParts });
-    }
-    if (transcript) {
-      contents.push({ role: "user", parts: [{ text: `Transcript snippet: ${transcript.slice(0, 1000)}` }] });
-    }
-
-    // Simple retry/backoff for transient failures
-    const genOnce = async () => await model.generateContent({ contents });
-    let resp: any;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        resp = await genOnce();
-        break;
-      } catch (e) {
-        if (attempt === 2) throw e;
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      if (!/^image\/(png|jpeg|webp)$/i.test(mimeType)) continue;
+      if (!data || data.length > MAX_FRAME_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) continue;
+      totalChars += data.length;
+      if (totalChars > MAX_TOTAL_FRAME_CHARS) {
+        return NextResponse.json({ error: "frames_payload_too_large" }, { status: 413 });
       }
+      images.push({ mimeType: mimeType.toLowerCase(), data });
     }
-    let text = resp.response.text().trim();
-    const s = text.indexOf("{");
-    const e = text.lastIndexOf("}");
-    if (s >= 0 && e > s) text = text.slice(s, e + 1);
-    const parsed = JSON.parse(text);
-    const coerced = coerceInsight(parsed);
-    const conf = await scoreConfidence(genAI, coerced);
-    coerced.confidence = conf;
-    agentAddEvent("insight", { source: "frames", transcript: transcript.slice(0, 200), ...coerced });
-    try {
-      await appendInteraction(
-        "omni.analyze_frames",
-        {
-          input: { frames: frames.length, transcript: transcript.slice(0, 1000) },
-          output: coerced,
-          meta: { ip },
-          preferences: preferences || {},
-        },
-        { maxItems: 800 }
-      );
-    } catch {}
-    return NextResponse.json(coerced);
-  } catch (e) {
-    return NextResponse.json({ error: "failed" }, { status: 500 });
+    if (!images.length) return NextResponse.json({ error: "valid_image_frames_required" }, { status: 400 });
+
+    const observation: ObservationInput = {
+      transcript: typeof value.transcript === "string" ? value.transcript.slice(0, 4000) : "",
+      visionHints: { scene: "user-provided video frames", objects: [] },
+      images,
+    };
+    const override = typeof value.overrideSystemInstruction === "string"
+      ? value.overrideSystemInstruction.slice(0, 6000) : undefined;
+    const result = await runAnalysisPipeline(observation, getReasoningProvider(), override);
+    return NextResponse.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "analysis_failed";
+    if (message === "privacy_off") return NextResponse.json({ error: message }, { status: 403 });
+    return NextResponse.json({ error: "analysis_failed" }, { status: 500 });
   }
 }

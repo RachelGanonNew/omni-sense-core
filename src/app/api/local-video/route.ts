@@ -1,49 +1,53 @@
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 
-// WARNING: This reads a local file path on the dev machine. For demo/dev only.
-const LOCAL_VIDEO_PATH = "C:/Users/USER/Downloads/a.mp4"; // Windows path, use forward slashes for Node
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
+/** Development-only helper for an explicitly configured local test video. */
 export async function GET(req: NextRequest) {
-  try {
-    const filePath = path.normalize(LOCAL_VIDEO_PATH);
-    if (!fs.existsSync(filePath)) {
-      return new Response("File not found", { status: 404 });
-    }
+  if (process.env.NODE_ENV !== "development") {
+    return new Response("Not found", { status: 404 });
+  }
 
-    const stat = fs.statSync(filePath);
+  const configuredPath = process.env.OMNISENSE_DEV_VIDEO_PATH?.trim();
+  if (!configuredPath) {
+    return new Response("Set OMNISENSE_DEV_VIDEO_PATH to use the local video helper", { status: 404 });
+  }
+
+  try {
+    const filePath = path.resolve(configuredPath);
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) return new Response("File not found", { status: 404 });
+
     const fileSize = stat.size;
     const range = req.headers.get("range");
+    const headers = new Headers({
+      "Accept-Ranges": "bytes",
+      "Content-Type": "video/mp4",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
 
     if (range) {
-      const parts = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-      if (isNaN(start) || isNaN(end) || start > end || end >= fileSize) {
-        return new Response("Invalid range", { status: 416 });
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (!match) {
+        return new Response("Invalid range", { status: 416, headers: { "Content-Range": "bytes */" + fileSize } });
       }
-      const chunkSize = end - start + 1;
-      const stream = fs.createReadStream(filePath, { start, end });
-      return new Response(stream as unknown as ReadableStream, {
-        status: 206,
-        headers: {
-          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-          "Accept-Ranges": "bytes",
-          "Content-Length": String(chunkSize),
-          "Content-Type": "video/mp4",
-        },
-      });
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : fileSize - 1;
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || end >= fileSize) {
+        return new Response("Invalid range", { status: 416, headers: { "Content-Range": "bytes */" + fileSize } });
+      }
+      headers.set("Content-Range", "bytes " + start + "-" + end + "/" + fileSize);
+      headers.set("Content-Length", String(end - start + 1));
+      return new Response(fs.createReadStream(filePath, { start, end }) as unknown as ReadableStream, { status: 206, headers });
     }
 
-    const stream = fs.createReadStream(filePath);
-    return new Response(stream as unknown as ReadableStream, {
-      headers: {
-        "Content-Length": String(fileSize),
-        "Content-Type": "video/mp4",
-      },
-    });
-  } catch (e) {
-    return new Response("Failed to read local video", { status: 500 });
+    headers.set("Content-Length", String(fileSize));
+    return new Response(fs.createReadStream(filePath) as unknown as ReadableStream, { headers });
+  } catch {
+    return new Response("Failed to read configured local video", { status: 404 });
   }
 }

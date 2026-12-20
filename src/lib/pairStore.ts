@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import { randomBytes } from "crypto";
+import { dataPath } from "./dataDir";
 
 export type PairState = {
   sid: string;
@@ -12,7 +14,7 @@ export type PairState = {
 };
 
 function dataFile() {
-  const p = path.join(process.cwd(), ".data", "pair-sessions.json");
+  const p = dataPath("pair-sessions.json");
   const dir = path.dirname(p);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(p)) fs.writeFileSync(p, "{}", { encoding: "utf8" });
@@ -34,7 +36,7 @@ function saveMap(m: Record<string, PairState>) {
 }
 
 export function createSession(): PairState {
-  const sid = `s_${Math.random().toString(36).slice(2, 10)}`;
+  const sid = `s_${randomBytes(24).toString("base64url")}`;
   const now = Date.now();
   const state: PairState = { sid, createdAt: now, updatedAt: now } as any;
   const m = loadMap();
@@ -43,9 +45,18 @@ export function createSession(): PairState {
   return state;
 }
 
+const SESSION_TTL_MS = 30 * 60_000;
+
 export function getSession(sid: string): PairState | undefined {
   const m = loadMap();
-  return m[sid];
+  const session = m[sid];
+  if (!session) return undefined;
+  if (!Number.isFinite(session.createdAt) || Date.now() - session.createdAt > SESSION_TTL_MS) {
+    delete m[sid];
+    saveMap(m);
+    return undefined;
+  }
+  return session;
 }
 
 export function upsertSession(s: PairState) {

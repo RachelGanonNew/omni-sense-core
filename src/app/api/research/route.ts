@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { createResearchProvider } from "@/lib/research";
 
 // Public-web enrichment using a pluggable provider
 // GET /api/research?name=Elon%20Musk
 export async function GET(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "research-enrichment", 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  }
   try {
     const { searchParams } = new URL(req.url);
     const name = (searchParams.get("name") || "").trim();

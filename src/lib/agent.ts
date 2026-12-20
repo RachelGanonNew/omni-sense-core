@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "./layers/reasoning/provider-factory";
 import { getOmniContext } from "./omnisenseStore";
 import { agentAddEvent, agentGet } from "./agentStore";
 import { toolsSchemaSummary, executeTool, ToolCall } from "./tools";
@@ -22,22 +22,43 @@ export type AgentStepOutput = {
 };
 
 export async function runAgentStep(input: AgentStepInput): Promise<AgentStepOutput> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    const demo: AgentStepOutput = { thoughts: "Demo: no API key present", toolCalls: [], final: "No-op" };
+  const { systemInstruction, preferences: prefStore } = getOmniContext();
+  const requestPrivacy = input.preferences?.privacyMode;
+  const storedPrivacy = prefStore?.privacyMode;
+  const privacy = storedPrivacy === "off" || requestPrivacy === "off"
+    ? "off"
+    : storedPrivacy === "local" || requestPrivacy === "local"
+      ? "local"
+      : "cloud";
+  const prefs = { ...(prefStore || {}), ...(input.preferences || {}), privacyMode: privacy };
+
+  // Privacy is enforced before provider construction or any model request.
+  if (privacy !== "cloud") {
+    const local: AgentStepOutput = {
+      thoughts: "Cloud reasoning is disabled by the active privacy setting.",
+      toolCalls: [],
+      final: privacy === "off"
+        ? "Analysis is turned off. No model call or tool execution was performed."
+        : "Local privacy mode is active. Cloud reasoning and agent tools were not used.",
+      level: 2,
+    };
+    agentAddEvent("system", { kind: "agent.step.local", details: { privacy } });
+    return local;
+  }
+
+  const provider = getReasoningProvider();
+  if (!provider) {
+    const demo: AgentStepOutput = { thoughts: "No reasoning provider is configured.", toolCalls: [], final: "The AI provider is unavailable. No tools were executed." };
     agentAddEvent("system", { kind: "agent.step", details: demo });
     return demo;
   }
-  const { systemInstruction, preferences: prefStore } = getOmniContext();
-  const prefs = input.preferences || prefStore || {};
 
+  const activeProvider = provider;
   const sess = agentGet();
   const stats = sess?.stats || {};
 
   const schema = toolsSchemaSummary();
-  const modelName = process.env.GEMINI_MODEL || "gemini-3-pro-preview";
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: modelName });
+
 
   const longCtx = assembleLongContext();
   const longMemory = await buildLongMemorySnippet({ preferences: prefs, limit: 24, maxChars: 2200 });
@@ -116,8 +137,7 @@ INPUTS:
     let lastErr: any = null;
     for (let i = 0; i < attempts; i++) {
       try {
-        const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-        return resp.response.text().trim();
+        return await activeProvider.generateText(prompt);
       } catch (e: any) {
         lastErr = e;
         await new Promise((r) => setTimeout(r, delay + Math.floor(Math.random() * 100)));

@@ -1,11 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createSession } from "@/lib/pairStore";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "pair-create", 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
+    );
+  }
+
   try {
-    const s = createSession();
-    return NextResponse.json({ sid: s.sid });
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "failed" }, { status: 500 });
+    const session = createSession();
+    return NextResponse.json({ sid: session.sid });
+  } catch {
+    return NextResponse.json({ error: "failed" }, { status: 500 });
   }
 }

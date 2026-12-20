@@ -13,13 +13,16 @@ function filePath() {
   return dataPath("feedback.jsonl");
 }
 
-export function appendFeedback(entry: FeedbackEntry) {
+export function appendFeedback(entry: FeedbackEntry): boolean {
   try {
     const p = filePath();
     const dir = p.replace(/[\\/][^\\/]+$/, "");
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(p, JSON.stringify(entry) + "\n", { encoding: "utf8" });
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function listRecentFeedback(limit = 50): FeedbackEntry[] {
@@ -39,8 +42,9 @@ export function listRecentFeedback(limit = 50): FeedbackEntry[] {
   }
 }
 
-export function feedbackStats(): { total: number; up: number; down: number; accuracy: number } {
-  const items = listRecentFeedback(200);
+export function feedbackStats(actionType?: string): { total: number; up: number; down: number; accuracy: number } {
+  const recent = listRecentFeedback(200);
+  const items = actionType ? recent.filter((item) => item.actionType === actionType) : recent;
   const up = items.filter((i) => i.rating === "up").length;
   const down = items.filter((i) => i.rating === "down").length;
   const total = up + down;

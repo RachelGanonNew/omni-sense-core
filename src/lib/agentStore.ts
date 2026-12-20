@@ -1,5 +1,5 @@
 import fs from "fs";
-import path from "path";
+import { dataPath, getDataDir } from "./dataDir";
 
 export type AgentEvent = {
   t: number;
@@ -15,8 +15,8 @@ export type AgentSession = {
   stats?: { falsePositives?: number; improvements?: number };
 };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const FILE = path.join(DATA_DIR, "agent.json");
+const DATA_DIR = getDataDir();
+const FILE = dataPath("agent.json");
 
 let session: AgentSession | null = null;
 

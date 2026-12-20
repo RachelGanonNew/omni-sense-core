@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import fs from "fs";
 import path from "path";
 import { agentGet } from "@/lib/agentStore";
 import { listTasks } from "@/lib/taskStore";
 import { readRecentLogs } from "@/lib/log";
+import { dataPath } from "@/lib/dataDir";
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"]+/g, (c) => ({"&":"&amp;","<":"&lt;", ">":"&gt;","\"":"&quot;"}[c] as string));
 }
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "audit-report", 5, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  }
   try {
     const session = agentGet();
     const tasks = listTasks();
@@ -18,7 +24,7 @@ export async function POST(req: NextRequest) {
       try { return JSON.parse(l); } catch { return l; }
     });
 
-    const verifyDir = path.join(process.cwd(), ".data", "verify");
+    const verifyDir = dataPath("verify");
     if (!fs.existsSync(verifyDir)) fs.mkdirSync(verifyDir, { recursive: true });
     const stepsFile = path.join(verifyDir, "steps.jsonl");
     let verifySteps: any[] = [];

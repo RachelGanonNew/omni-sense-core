@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import Link from "next/link";
 
 export default function UploadAnalyzePage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -66,20 +67,11 @@ export default function UploadAnalyzePage() {
     }
   }, [videoUrl, frameCount, notes, extractFrames]);
 
-  // Auto-load default local video served by API (dev only)
-  // This hits /api/local-video, which streams C:/Users/USER/Downloads/a.mp4
-  // If you want to disable, comment out this effect or clear the videoUrl.
-  // We also expose an explicit button below.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setVideoUrl("/api/local-video");
-  }, []);
-
   return (
     <div className="min-h-screen w-full bg-zinc-50 text-zinc-900 dark:bg-black dark:text-zinc-50">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-4">
         <div className="text-sm">OmniSense • Upload Video Analysis</div>
-        <a className="text-xs underline" href="/">Home</a>
+        <Link className="text-xs underline" href="/">Home</Link>
       </header>
 
       <main className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-6 px-6 pb-12 md:grid-cols-2">
@@ -105,13 +97,14 @@ export default function UploadAnalyzePage() {
               }}
             />
             <div className="flex items-center gap-3 text-xs">
-              <button
-                className="rounded-md border px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                onClick={() => setVideoUrl("/api/local-video")}
-              >
-                Load default (a.mp4)
-              </button>
-              <span className="text-zinc-500">Dev-only: streams C:/Users/USER/Downloads/a.mp4</span>
+              {process.env.NODE_ENV === "development" && (
+                <button
+                  className="rounded-md border px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  onClick={() => setVideoUrl("/api/local-video")}
+                >
+                  Load configured local test video
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="text-zinc-600 dark:text-zinc-300">Frames:</label>

@@ -1,9 +1,9 @@
 # OmniSense Core
 
-> **A live social translator that turns real‑world interactions into coaching and autonomous action.**
+> **A multimodal interaction-assistance prototype with structured coaching and reviewed action proposals.**
 
 Proactive, privacy-first multimodal **Cognitive Second Brain** for meetings, classrooms, and daily life.  
-Built with **Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Gemini 3 Pro**.
+Built with **Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Gemini API**.
 
 Live URL: <https://omnisense-orchestrator.vercel.app>  
 Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
@@ -12,23 +12,23 @@ Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ## 🎯 Gemini 3 Hackathon Fit
 
-- **🧠 Marathon Agent**: Autonomous Planner + Action Queue + long‑term memory form a background agent that keeps drafting goals, creating tasks, and maintaining continuity across days of interactions.
+- **Agent workflows**: user-triggered planning and action proposals can use shared orchestration, an action queue, and configured memory. This is not a continuously running background agent.
 - **👨‍🏫 Real‑Time Teacher**: Live mic/cam + glasses sensors drive streaming “social translation” — a 4‑line script that explains the vibe, hidden meaning, social red flags, and what to say next.
-- **☯️ Vibe Engineering**: Thought signatures, verification tools, synthetic eval (`/api/evaluate`), and audit artifacts create a closed feedback loop that continuously measures and improves behavior.
+- **Evaluation and feedback**: verification feedback, evaluation endpoints, and audit artifacts provide signals for review and prompt calibration; they do not constitute model training or a validated continuous-improvement system.
 
-OmniSense is not a prompt wrapper, not baseline RAG, and not a generic chatbot. It is a **tool‑calling orchestrator** that runs multi‑step plans, writes to long‑term memory, researches people, manages tasks, and verifies itself.
+OmniSense is an evolving multimodal assistant prototype with shared analysis, orchestration, and memory layers. Production claims depend on completing authentication, tenant isolation, durable persistence, and end-to-end validation.
 
 ---
 
 ## 🤖 Gemini 3 Integration
 
-**Model:** `gemini-3.0-pro` via `@google/generative-ai` 0.24.1
+**Default model:** `gemini-3.8-flash` (overridable with `GEMINI_MODEL`). The current adapter still uses the legacy `@google/generative-ai` Generate Content API; migration to Google's current SDK/API remains outstanding.
 
 ### Key Features Leveraged
 
 | Gemini 3 Feature | How OmniSense Uses It |
 |---|---|
-| **1M token context window** | Injects weeks of interaction history (Upstash Redis) into every prompt for cross-session continuity |
+| **Context-aware prompts** | Adds a bounded memory/context summary when available; this is not a claim of a fixed context-window size |
 | **Native multimodal reasoning** | `analyze-frames` sends base64 video frames as `inlineData` parts — true vision+language fusion in a single call |
 | **Structured JSON output** | All prompts enforce strict JSON schemas; Gemini 3 reliably produces parseable structured data |
 | **Function calling patterns** | 8 agent tools (web search, calendar, tasks, memory, notes, verification) proposed by Gemini and executed server-side |
@@ -36,7 +36,7 @@ OmniSense is not a prompt wrapper, not baseline RAG, and not a generic chatbot. 
 
 ### Why Gemini 3 Over Alternatives
 
-Gemini 3's **1M token context window** is critical — we inject full interaction history without truncation. Native multimodal support means video frames + audio features + text go into a single reasoning call, not separate pipelines. And for a Gemini 3 Hackathon, it's the natural choice.
+The provider adapter centralizes model access and supports configurable model selection. Prompt context is bounded by the application; model context limits and latency depend on the configured provider/model.
 
 ---
 
@@ -49,7 +49,7 @@ OmniSense goes **beyond analysis to execute actions**. This is the core differen
 ```mermaid
 flowchart TD
     A[Meeting Context<br/>notes + transcript + summary] --> B[POST /api/omnisense/autonomous-execute]
-    B --> C[Gemini 3 Pro extracts 3-5 structured actions]
+    B --> C[Configured Gemini model proposes structured actions]
     C --> D[Actions Queue UI — proposed status]
     D --> E{User Review}
     E -->|Execute| F[Action Executed]
@@ -72,7 +72,7 @@ flowchart TD
 
 ### Self-Verification Loop
 
-Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.jsonl` and `feedbackStats()` calculates accuracy. When accuracy drops below 70%, future prompts automatically become more conservative. This creates a **closed-loop learning system**.
+Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.jsonl` and `feedbackStats()` calculates accuracy. When accuracy drops below 70%, future prompts automatically become more conservative. This provides feedback-informed prompt calibration; it is not model training.
 
 ### Session Continuity
 
@@ -88,17 +88,17 @@ Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.j
 
 | Metric | Value |
 |---|---|
-| Meeting follow-up time reduction | **~70%** (action extraction + auto-drafting) |
-| Action item extraction accuracy | **~95%** (with Gemini 3 structured output) |
-| Privacy preservation | **100%** (no raw media stored, 3-tier privacy) |
-| Cross-session memory | **Weeks** of interaction history via Upstash Redis |
+| Meeting follow-up time reduction | Not yet measured in a controlled evaluation |
+| Action item extraction accuracy | Not yet established by a labeled benchmark |
+| Privacy preservation | Privacy modes and data-flow controls are documented; independent audit is pending |
+| Cross-session memory | Depends on configured persistence; local fallback may be ephemeral in serverless deployments |
 
 ---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js 18+**
+- **Node.js 20.9+** (Node.js 22 is used in CI)
 - **Google Gemini API key** — [Google AI Studio](https://aistudio.google.com/)
 
 ### Setup
@@ -113,7 +113,10 @@ Create **`.env.local`** in the project root:
 ```env
 # Required
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.0-pro          # optional, defaults to gemini-3.0-pro
+GEMINI_MODEL=gemini-3.8-flash        # optional; defaults to gemini-3.8-flash
+
+# Development-only local video helper (optional; never enabled in production)
+# OMNISENSE_DEV_VIDEO_PATH=/absolute/path/to/test-video.mp4
 
 # Persistent long-term memory (recommended for production)
 UPSTASH_REDIS_REST_URL=https://us1-...upstash.io
@@ -150,16 +153,16 @@ npm run lint     # ESLint
 
 ### Core Capabilities
 
-- **Real-time Social Translation** — Subtext, sarcasm, and non-verbal cue detection with structured 4-line coaching output (Vibe / Hidden Meaning / Social Red Flags / Social Script) designed to be spoken in your ear or read at a glance.
+- **Interaction coaching** — structured suggestions based on supplied context and bounded audio/visual heuristics. The system cannot reliably detect sarcasm, hidden meaning, emotion, or intent from these signals.
 - **Autonomous Planner ("Marathon Agent")** — Always‑ready agent that turns a goal into multi-step tool calls (`web.search`, `tasks.create`, `calendar.create_event`, `notes.write`) and logs thought signatures, accuracy, and verification for each step.
-- **Auto Follow-ups** — Background drafts of follow-up plans and notes from `/api/agent/report`; one click turns them into structured tasks, calendar links, and documents via the **Action Queue**.
-- **Long-term Memory** — Every interaction (analyze, suggest, agent step, autonomous action) is persisted via **Upstash Redis** (`omni:long_memory:v1` key) with local JSONL fallback; memory snippets are injected into all prompts so guidance adapts over weeks.
+- **Follow-up reports** — `/api/agent/report` can generate a report on request; it is not a background scheduler.
+- **Interaction memory** — selected interactions can be persisted to Upstash Redis when configured, with local JSONL fallback. Other filesystem-backed stores may be ephemeral on serverless deployments; persistence is not guaranteed for every interaction.
 - **Policy Engine ("Brain")** — AI-generated short-lived policies with triggers, actions, safeguards, cooldowns, and verification claims; evaluated against live observations to keep behavior safe and consistent.
-- **Confidence Scoring** — A second Gemini call self-scores each insight (0–1) for clarity, actionability, and safety, feeding into UI bars and conservative vs. proactive tuning.
+- **Confidence scoring** — selected workflows ask the configured model to provide a confidence estimate; it is a model-generated heuristic, not a calibrated probability.
 - **Evaluation System** — Dynamically generated synthetic scenarios with rubric scoring across 4 competencies (high reasoning, chain of command, location awareness, social interaction).
-- **AI Glasses Integration** — Simulated sensor bridge (head motion, brightness, temperature) with a `VendorX` placeholder for real SDK integration. Glasses signals influence engagement, dominance, and “awkward silence” detectors.
-- **Phone Camera Pairing** — WebRTC signaling via server-side session store; desktop receives video from phone camera so you can wear your phone as a body camera and see live coaching on your laptop.
-- **Conversational Voice** — Streaming micro-coaching via browser speech synthesis when in Voice mode (earphones recommended).
+- **AI glasses bridge prototype** — simulated sensor bridge and a `VendorX` placeholder; real hardware integration and validated engagement detection are not implemented.
+- **Phone camera pairing** — WebRTC signaling uses a server-side session store. Session state is ephemeral on serverless platforms; production use needs durable, access-controlled signaling storage.
+- **Conversational voice** — browser speech synthesis can read selected coaching output; it is not streaming speech generation.
 - **PWA Support** — Service worker registration, `manifest.json`, and iOS safe-area handling.
 - **Draft Placeholders** — Auto-drafted Planner goals and Follow-ups notes appear in light grey; typing replaces them; draft text is not sent to the backend until you choose.
 
@@ -442,8 +445,8 @@ curl -X POST http://localhost:3000/api/agent/run \
 |---|---|
 | **Framework** | Next.js 16.1.6 (App Router, Turbopack) |
 | **UI** | React 19, Tailwind CSS 4 |
-| **AI** | Google Gemini 3 Pro (`@google/generative-ai` 0.24.1) |
-| **Persistence** | Upstash Redis (production) / local JSONL + JSON (dev) |
+| **AI** | Configurable Gemini model (default `gemini-3.8-flash`); legacy `@google/generative-ai` SDK |
+| **Persistence** | Mixed Redis and local-file stores; local-file stores are not durable or tenant-isolated in serverless production |
 | **Deployment** | Vercel (recommended), Netlify |
 | **PWA** | Service worker, Web App Manifest |
 | **Compiler** | React Compiler (babel-plugin-react-compiler 1.0.0) |

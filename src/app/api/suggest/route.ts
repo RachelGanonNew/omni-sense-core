@@ -1,64 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getOmniContext } from "@/lib/omnisenseStore";
-import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
+import { randomUUID } from "crypto";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
+import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion";
+import { normalizePerceptionEvents, perceptionEventsToSamples } from "@/lib/layers/perception/event-pipeline";
+import { readJsonBody } from "@/lib/http/request-body";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
+import { createSuggestionRecord } from "@/lib/suggestionStore";
+
+function parseRecentSamples(value: unknown) {
+  const events = normalizePerceptionEvents(value, Date.now());
+  return perceptionEventsToSamples(events);
+}
 
 export async function POST(req: NextRequest) {
+  const rate = await rateLimitRequest(req, "live-suggest", 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
+    );
+  }
+
+  const body = await readJsonBody(req, 64 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
+
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
-    }
-    const body = await req.json();
-    const { intensityPct, speaking, interruption } = body ?? {};
-    const { preferences } = getOmniContext();
-    const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 18, maxChars: 1600 });
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
-
-    const system = `Role: You are OmniSense — The Tactical Fixer.
-You are a high-speed social intelligence engine. Give the user the "Perfect Move" to handle any social friction instantly. Keep analysis minimal, solution maximal.
-Always provide a "Graceful Exit" — give the other person a way to tell the truth without feeling embarrassed.
-
-Rules:
-- Output must be plain human-readable English. Never output JSON or code.
-- Be direct about social risk (manipulative/condescending cues), but do not insult.
-- Do not infer protected traits or identity.
-- Keep it short and speakable.
-
-Personalization:
-- Use LONG-TERM MEMORY (if provided) to adapt coaching to the user's typical patterns and relationship dynamics.
-- Include cultural/communication-style nuance only if supported by evidence; do not stereotype.
-
-Required structure (EXACTLY 3 short lines):
-The Leak: 1 sentence on the truth — what is really happening right now.
-The Fix: The exact action and sentence to solve it NOW. Give a quote the user can say.
-The Vibe: 2-3 words on the body language to use.`;
-    const user = `Live audio dynamics only (no transcript):
-- Intensity (0-100): ${Number(intensityPct) || 0}
-- Speaking: ${!!speaking}
-- Interruption: ${interruption ? "yes" : "no"}
-
-LongTermMemory (recent interactions; may be empty):
-${longMemory || ""}
-
-Generate the 3-line structured output. If interruption=yes, prioritize de-escalation and inclusion.
-If speaking=true and intensity is high, encourage brevity and invite others.`;
-
-    const res = await model.generateContent({ contents: [
-      { role: "user", parts: [{ text: system }] },
-      { role: "user", parts: [{ text: user }] },
-    ]});
-    const text = res.response.text().trim();
-    try {
-      await appendInteraction(
-        "suggest",
-        { input: { intensityPct, speaking, interruption }, output: { suggestion: text.slice(0, 240) }, meta: {}, preferences: preferences || {} },
-        { maxItems: 800 }
-      );
-    } catch {}
-    return NextResponse.json({ suggestion: text.slice(0, 180) });
-  } catch (e) {
-    return NextResponse.json({ error: "failed" }, { status: 500 });
+    const value = body.value as Record<string, unknown>;
+    const rawIntensity = Number(value.intensityPct);
+    const suggestionId = randomUUID();
+    const suggestion = await createLiveSuggestion({
+      intensityPct: Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, rawIntensity)) : 0,
+      speaking: value.speaking === true,
+      interruption: value.interruption === true,
+    }, getReasoningProvider(), parseRecentSamples(value.recentSamples), suggestionId);
+    const registered = suggestion ? await createSuggestionRecord(suggestionId) : false;
+    return NextResponse.json({
+      suggestion: suggestion.slice(0, 500),
+      suggestionId: registered ? suggestionId : null,
+      silent: !suggestion,
+      feedbackAvailable: registered,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed";
+    const status =
+      message === "privacy_off" ? 403 :
+      message === "reasoning_provider_unavailable" ? 503 : 500;
+    return NextResponse.json({ error: status === 500 ? "failed" : message }, { status });
   }
 }

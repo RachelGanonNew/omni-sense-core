@@ -1,5 +1,5 @@
 import fs from "fs";
-import path from "path";
+import { dataPath, getDataDir } from "./dataDir";
 
 type OmniContext = {
   systemInstruction: string;
@@ -33,8 +33,8 @@ The Hidden Meaning: ...
 Social Red Flags: ...
 The Social Script: What to understand: ... What to say: ... What to do: ...`;
 
-const dataDir = path.join(process.cwd(), ".data");
-const dataFile = path.join(dataDir, "omni.json");
+const dataDir = getDataDir();
+const dataFile = dataPath("omni.json");
 
 function ensureDir() {
   try {
@@ -60,7 +60,7 @@ function saveToDisk(ctx: OmniContext) {
   } catch {}
 }
 
-let store: OmniContext =
+const store: OmniContext =
   loadFromDisk() || {
     systemInstruction: defaultSystemInstruction,
     preferences: { privacyMode: "cloud", outputMode: "text", enableMemory: true },

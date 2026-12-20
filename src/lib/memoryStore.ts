@@ -1,5 +1,5 @@
 import fs from "fs";
-import path from "path";
+import { dataPath, getDataDir } from "./dataDir";
 
 export type PersonMemory = {
   name: string;
@@ -13,8 +13,8 @@ export type MemoryDB = {
   people: Record<string, PersonMemory>;
 };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const FILE = path.join(DATA_DIR, "memory.json");
+const DATA_DIR = getDataDir();
+const FILE = dataPath("memory.json");
 
 let db: MemoryDB = { people: {} };
 

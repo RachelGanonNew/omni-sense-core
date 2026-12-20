@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBridge } from "../lib/glassesBridge";
 import type { GlassesBridge, SensorSample } from "../lib/glassesBridge";
 import UserJourneyStatus from "../components/UserJourneyStatus";
+import { createAudioTurnDetector } from "../lib/layers/perception/audio-turn-detector";
+import { createFrameChangeDetector } from "../lib/layers/perception/frame-change-detector";
 
 type Levels = {
   rms: number;
@@ -20,6 +22,9 @@ export default function Home() {
   const [suggestion, setSuggestion] = useState<string>(
     "The Leak: Waiting for input — no live context yet.\nThe Fix: Enable mic and camera to start.\nThe Vibe: Relaxed, ready."
   );
+  const [suggestionId, setSuggestionId] = useState<string | null>(null);
+  const [suggestionRated, setSuggestionRated] = useState(false);
+  const [suggestionFeedbackMsg, setSuggestionFeedbackMsg] = useState("");
   const [notes, setNotes] = useState("");
   const [notesIsDraft, setNotesIsDraft] = useState(false);
   const [summary, setSummary] = useState<string>("");
@@ -88,12 +93,14 @@ export default function Home() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const dataRef = useRef<Uint8Array | null>(null);
+  const audioTurnDetectorRef = useRef(createAudioTurnDetector());
+  const frameChangeDetectorRef = useRef(createFrameChangeDetector());
+  const visualSignalRef = useRef({ available: false, motionLevel: 0, changed: false, sampledAt: 0 });
   const lastSpeakingRef = useRef<boolean>(false);
   const lastRmsRef = useRef<number>(0);
   const startedAtRef = useRef<number | null>(null);
   const bridgeRef = useRef<GlassesBridge | null>(null);
 
-  const speakingThreshold = 0.06; // heuristic
 
   const cardBase = "rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur will-change-auto [transform:translateZ(0)]";
   const cardTitleRow = "mb-4 flex items-start justify-between gap-3";
@@ -102,6 +109,9 @@ export default function Home() {
   const secondaryBtn = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
 
   const stopAudio = useCallback(() => {
+    audioTurnDetectorRef.current.reset();
+    frameChangeDetectorRef.current.reset();
+    visualSignalRef.current = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     if (analyserRef.current) analyserRef.current.disconnect();
@@ -370,6 +380,9 @@ export default function Home() {
   useEffect(() => {
     if (demoMode) {
       suggestionBeforeDemoRef.current = suggestion;
+      setSuggestionId(null);
+      setSuggestionRated(false);
+      setSuggestionFeedbackMsg("");
       // Stop capture and polling in demo
       try { teardown(); } catch {}
       setConsented(false);
@@ -387,6 +400,7 @@ export default function Home() {
 
       // Start with just the first suggestion and notes — then progressively add intel
       setSuggestion(demoTips[0]);
+      setSuggestionId(null);
       setDetections([{ t: now, kind: "Sarcasm likely", info: "Words and tone don't match" }]);
       setNotes("Alex mentioned wanting to try the new Italian place on 5th Ave.");
       setActionQueue([]);
@@ -483,10 +497,11 @@ export default function Home() {
       sumSq += v * v;
     }
     const rms = Math.sqrt(sumSq / dataRef.current.length);
-    const speaking = rms > speakingThreshold;
+    const tickNow = Date.now();
+    const audioState = audioTurnDetectorRef.current.update(rms, tickNow);
+    const speaking = audioState.speaking;
+    visualSignalRef.current = frameChangeDetectorRef.current.sample(videoRef.current, tickNow);
 
-    const prevSpeaking = lastSpeakingRef.current;
-    const prevRms = lastRmsRef.current;
     levelsRef.current = { rms, speaking };
     // Throttle state updates to ~2/sec to prevent iPhone flickering
     const now2 = Date.now();
@@ -500,6 +515,10 @@ export default function Home() {
 
     if (!paused && speaking && now2 - levelsFlushRef.current < 50) {
       setSpeakingMs((ms) => ms + 500);
+    }
+
+    if (audioState.turnEnded) {
+      setDetections((items) => [{ t: now2, kind: "turn_end", info: "Speech activity paused." }, ...items].slice(0, 8));
     }
 
     lastSpeakingRef.current = speaking;
@@ -525,7 +544,13 @@ export default function Home() {
             speaking: curLevels.speaking,
             interruption: false,
           },
-          visionHints: { scene: "meeting", sensors: sensorRef.current ? { ...sensorRef.current, engagement } : undefined },
+          visionHints: {
+            scene: "meeting",
+            motionLevel: visualSignalRef.current.motionLevel,
+            sceneChanged: visualSignalRef.current.changed,
+            sampledAt: visualSignalRef.current.sampledAt,
+            sensors: sensorRef.current ? { ...sensorRef.current, engagement } : undefined,
+          },
           transcript: notes.slice(0, 220),
         };
 
@@ -560,13 +585,44 @@ export default function Home() {
             if (now - (coachLastRef.current || 0) < 12000) return;
             coachLastRef.current = now;
 
-            let msg = "";
-            if (kind === "dominance") msg = "Invite others briefly, then summarize next steps.";
-            else if (kind === "overlap") msg = "Quick pause. Offer the floor and clarify one speaker at a time.";
-            else if (kind === "engagement_drop") msg = "Pulse check: ask one open question to re-engage.";
-            if (!msg) return;
-
-            speakRef.current?.speak(msg);
+            const recentSamples = detectBufRef.current.slice(-120).map((sample, index, samples) => ({
+              timestamp: sample.t,
+              audio: {
+                intensityPct: Math.min(100, Math.round(sample.intensity * 400)),
+                speaking: sample.speaking,
+                interruption: kind === "overlap" && sample.t === nowTs,
+              },
+              ...(index === samples.length - 1 && notes.trim()
+                ? { transcript: notes.slice(0, 500) }
+                : {}),
+              ...(index === samples.length - 1 && visualSignalRef.current.available
+                ? { vision: {
+                    scene: "camera frame",
+                    motionLevel: visualSignalRef.current.motionLevel,
+                    sceneChanged: visualSignalRef.current.changed,
+                  } }
+                : {}),
+            }));
+            const response = await fetch("/api/suggest", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                intensityPct: Math.min(100, Math.round(curLevels.rms * 400)),
+                speaking: curLevels.speaking,
+                interruption: kind === "overlap",
+                recentSamples,
+              }),
+            });
+            if (!response.ok) return;
+            const result = await response.json();
+            const msg = typeof result.suggestion === "string" ? result.suggestion.trim() : "";
+            if (msg) {
+              setSuggestion(msg);
+              setSuggestionId(typeof result.suggestionId === "string" ? result.suggestionId : null);
+              setSuggestionRated(false);
+              setSuggestionFeedbackMsg("");
+              speakRef.current?.speak(msg);
+            }
           } catch {}
         };
 
@@ -740,6 +796,8 @@ export default function Home() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: cameraFacing } });
       streamRef.current = stream;
+      frameChangeDetectorRef.current.reset();
+      visualSignalRef.current = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -875,6 +933,47 @@ export default function Home() {
       prev.map((a) => a.status === "proposed" && a.confidence >= 0.7 ? { ...a, status: "executed", executedAt: Date.now() } : a)
     );
     setActionQueueMsg("High-confidence actions approved");
+  };
+
+  const rateSuggestion = async (rating: "up" | "down") => {
+    if (!suggestionId || suggestionRated) return;
+    try {
+      const response = await fetch("/api/suggest/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId, rating }),
+      });
+      if (!response.ok) {
+        setSuggestionFeedbackMsg("Could not save feedback");
+        return;
+      }
+      setSuggestionRated(true);
+      setSuggestionFeedbackMsg("Thanks — feedback saved");
+    } catch {
+      setSuggestionFeedbackMsg("Could not save feedback");
+    }
+  };
+
+  const finalizeSuggestion = async (outcome: "accepted" | "dismissed" | "ignored") => {
+    if (!suggestionId || suggestionRated) return;
+    try {
+      const response = await fetch("/api/suggest/outcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId, outcome }),
+      });
+      if (!response.ok) {
+        setSuggestionFeedbackMsg("Could not save outcome");
+        return;
+      }
+      setSuggestionRated(true);
+      setSuggestionFeedbackMsg(
+        outcome === "accepted" ? "Suggestion marked as used" :
+        outcome === "dismissed" ? "Suggestion dismissed" : "Suggestion ignored",
+      );
+    } catch {
+      setSuggestionFeedbackMsg("Could not save outcome");
+    }
   };
 
   const rateAction = async (actionId: string, rating: "up" | "down", correction?: string) => {
@@ -1425,6 +1524,51 @@ export default function Home() {
           <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-800">
             {suggestion}
           </div>
+          {suggestionId && (
+            <div className="mt-2 flex items-center justify-end gap-2 text-xs text-slate-500">
+              <span>{suggestionFeedbackMsg || (suggestionRated ? "Suggestion finalized" : "Was this suggestion helpful or used?")}</span>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void rateSuggestion("up")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Helpful
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void rateSuggestion("down")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Not helpful
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("accepted")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Use
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("dismissed")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("ignored")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Ignore
+              </button>
+            </div>
+          )}
           <video ref={videoRef} className="hidden h-[1px] w-[1px]" muted playsInline />
         </section>
 
