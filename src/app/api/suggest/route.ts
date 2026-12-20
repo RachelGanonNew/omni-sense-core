@@ -27,6 +27,11 @@ function parseRecentSamples(value: unknown): SignalSample[] {
       ...(vision ? { vision: {
         ...(typeof vision.scene === "string" ? { scene: vision.scene.slice(0, 300) } : {}),
         ...(Array.isArray(vision.objects) ? { objects: vision.objects.filter((x): x is string => typeof x === "string").slice(0, 12) } : {}),
+        ...(typeof vision.motionLevel === "number" && Number.isFinite(vision.motionLevel)
+          ? { motionLevel: Math.max(0, Math.min(1, vision.motionLevel)) } : {}),
+        ...(typeof vision.sceneChanged === "boolean" ? { sceneChanged: vision.sceneChanged } : {}),
+        ...(typeof vision.sampledAt === "number" && Number.isFinite(vision.sampledAt)
+          ? { sampledAt: vision.sampledAt } : {}),
       } } : {}),
       ...(typeof sample.transcript === "string" ? { transcript: sample.transcript.slice(0, 500) } : {}),
     }];
