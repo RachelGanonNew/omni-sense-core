@@ -1,4 +1,5 @@
 import type { ReasoningProvider } from "../contracts";
+import { buildAnalysisContext } from "../context/context-builder";
 
 export type PolicyProposal = {
   id: string;
@@ -42,7 +43,11 @@ export async function proposePolicy(
   provider: ReasoningProvider | null,
 ): Promise<{ proposal: PolicyProposal; offline: boolean }> {
   const intent = String(intentInput ?? "adaptive facilitation").slice(0, 500);
-  if (!provider) return { proposal: offlineProposal(intent), offline: true };
+  const context = buildAnalysisContext({});
+  if (context.privacy === "off") throw new Error("privacy_off");
+  if (context.privacy !== "cloud" || !provider) {
+    return { proposal: offlineProposal(intent), offline: true };
+  }
 
   const prompt = `You author short-lived, safe, verifiable policies for a daily-assistant. Output JSON with keys: id,intent,triggers,actions,safeguards,verify,ttlMs,priority. Avoid medical or sensitive-inference scopes.\nIntent: ${intent}\nReturn ONLY JSON.`;
   let response = "";
