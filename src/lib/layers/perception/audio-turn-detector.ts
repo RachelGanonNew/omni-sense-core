@@ -12,7 +12,6 @@ export class AudioTurnDetector {
   private speaking = false;
   private speechStartedAt = 0;
   private lastVoiceAt = 0;
-  private turnEndEmitted = false;
 
   constructor(
     private readonly startThreshold = 0.06,
@@ -29,7 +28,6 @@ export class AudioTurnDetector {
       this.speaking = true;
       this.speechStartedAt = now;
       this.lastVoiceAt = now;
-      this.turnEndEmitted = false;
     } else if (this.speaking && energy >= this.stopThreshold) {
       this.lastVoiceAt = now;
     }
@@ -41,7 +39,6 @@ export class AudioTurnDetector {
       now - this.speechStartedAt >= this.minSpeechMs
     ) {
       this.speaking = false;
-      this.turnEndEmitted = true;
       turnEnded = true;
     }
 
@@ -52,7 +49,6 @@ export class AudioTurnDetector {
     this.speaking = false;
     this.speechStartedAt = 0;
     this.lastVoiceAt = 0;
-    this.turnEndEmitted = false;
   }
 }
 
