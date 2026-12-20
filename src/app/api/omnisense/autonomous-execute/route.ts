@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
-import { executeAutonomousWorkflow } from "@/lib/layers/orchestration/autonomous-execution";
+import { executeAutonomousWorkflow, type AutonomousExecutionInput } from "@/lib/layers/orchestration/autonomous-execution";
 import { readJsonBody } from "@/lib/http/request-body";
 
 export async function POST(req: NextRequest) {
@@ -9,9 +9,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: body.error }, { status: body.status });
   }
 
+  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
+    return NextResponse.json({ error: "invalid_request_body" }, { status: 400 });
+  }
+
   try {
     const result = await executeAutonomousWorkflow(
-      body.value,
+      body.value as AutonomousExecutionInput,
       getReasoningProvider(),
     );
     return NextResponse.json(result);
