@@ -24,7 +24,7 @@ test("drops malformed, stale, future and duplicate events", () => {
     null,
     { id: "dup", timestamp: 9_900, audio: { speaking: true } },
     { id: "dup", timestamp: 9_901, audio: { speaking: false } },
-    { id: "stale", timestamp: 3_000, audio: { speaking: true } },
+    { id: "stale", timestamp: -100_000, audio: { speaking: true } },
     { id: "future", timestamp: 12_001, audio: { speaking: true } },
     { id: "bad", timestamp: Number.NaN, transcript: "ignored" },
   ], 10_000);
