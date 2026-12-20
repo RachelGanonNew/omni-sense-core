@@ -45,7 +45,7 @@ Requirements:
 - Keep transcript 1-2 sentences, no protected traits.
 `;
 
-     let casesText = extractJsonBlock(await provider.generateText(genPrompt));
+     const casesText = extractJsonBlock(await provider.generateText(genPrompt));
      let cases: Array<{ title: string; transcript: string; visionHints?: any }> = [];
      try {
        const parsed = JSON.parse(casesText);
@@ -70,7 +70,7 @@ Instructions:
 - Be concise, actionable, and avoid sensitive attribute inferences.`;
 
       const scenarioPrompt = `${header}\n\nTranscript snippet: ${String(c?.transcript || "").slice(0, 1000)}${c?.visionHints ? `\nVision hints: ${JSON.stringify(c.visionHints)}` : ""}`;
-      let text = extractJsonBlock(await provider.generateText(scenarioPrompt));
+      const text = extractJsonBlock(await provider.generateText(scenarioPrompt));
       const parsed = JSON.parse(text);
       const coerced = coerceInsight(parsed);
       coerced.confidence = await provider.scoreConfidence(coerced);
@@ -96,7 +96,7 @@ analysis: ${coerced.analysis}
 action_recommendation: ${coerced.action_recommendation}
 `;
 
-      let scoreText = extractJsonBlock(await provider.generateText(rubricPrompt));
+      const scoreText = extractJsonBlock(await provider.generateText(rubricPrompt));
       let score: any = {};
       try { score = JSON.parse(scoreText); } catch { score = {}; }
 
