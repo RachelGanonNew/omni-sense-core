@@ -41,6 +41,7 @@ function isEnabled(preferences?: Record<string, any>) {
   if (process.env.LONG_MEMORY_DISABLED === "1") return false;
   const pref = preferences as any;
   if (pref && pref.enableMemory === false) return false;
+  if (pref && pref.privacyMode === "off") return false;
   return true;
 }
 
@@ -109,7 +110,7 @@ export async function appendInteraction(
   };
   const line = JSON.stringify(evt);
 
-  const cfg = upstashConfig();
+  const cfg = payload.preferences?.privacyMode === "local" ? null : upstashConfig();
   if (cfg) {
     try {
       await upstashLpush(key, line);
@@ -135,7 +136,7 @@ export async function listRecentInteractions(
   const key = opts.key || "omni:long_memory:v1";
   const limit = Math.max(1, Math.min(200, Number(opts.limit || 40)));
 
-  const cfg = upstashConfig();
+  const cfg = opts.preferences?.privacyMode === "local" ? null : upstashConfig();
   if (cfg) {
     try {
       const items = await upstashLrange(key, 0, limit - 1);
