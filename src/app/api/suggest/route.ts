@@ -1,59 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
-import { getOmniContext } from "@/lib/omnisenseStore";
-import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
+import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion";
 
 export async function POST(req: NextRequest) {
   try {
-    const provider = getReasoningProvider();
-    if (!provider) {
-      return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
-    }
     const body = await req.json();
-    const { intensityPct, speaking, interruption } = body ?? {};
-    const { preferences } = getOmniContext();
-    const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 18, maxChars: 1600 });
+    const provider = getReasoningProvider();
+    if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
 
-
-    const system = `Role: You are OmniSense — The Tactical Fixer.
-You are a high-speed social intelligence engine. Give the user the "Perfect Move" to handle any social friction instantly. Keep analysis minimal, solution maximal.
-Always provide a "Graceful Exit" — give the other person a way to tell the truth without feeling embarrassed.
-
-Rules:
-- Output must be plain human-readable English. Never output JSON or code.
-- Be direct about social risk (manipulative/condescending cues), but do not insult.
-- Do not infer protected traits or identity.
-- Keep it short and speakable.
-
-Personalization:
-- Use LONG-TERM MEMORY (if provided) to adapt coaching to the user's typical patterns and relationship dynamics.
-- Include cultural/communication-style nuance only if supported by evidence; do not stereotype.
-
-Required structure (EXACTLY 3 short lines):
-The Leak: 1 sentence on the truth — what is really happening right now.
-The Fix: The exact action and sentence to solve it NOW. Give a quote the user can say.
-The Vibe: 2-3 words on the body language to use.`;
-    const user = `Live audio dynamics only (no transcript):
-- Intensity (0-100): ${Number(intensityPct) || 0}
-- Speaking: ${!!speaking}
-- Interruption: ${interruption ? "yes" : "no"}
-
-LongTermMemory (recent interactions; may be empty):
-${longMemory || ""}
-
-Generate the 3-line structured output. If interruption=yes, prioritize de-escalation and inclusion.
-If speaking=true and intensity is high, encourage brevity and invite others.`;
-
-    const text = await provider.generateText(`${system}\n\n${user}`);
-    try {
-      await appendInteraction(
-        "suggest",
-        { input: { intensityPct, speaking, interruption }, output: { suggestion: text.slice(0, 240) }, meta: {}, preferences: preferences || {} },
-        { maxItems: 800 }
-      );
-    } catch {}
-    return NextResponse.json({ suggestion: text.slice(0, 180) });
-  } catch (e) {
+    const suggestion = await createLiveSuggestion({
+      intensityPct: Number(body?.intensityPct) || 0,
+      speaking: Boolean(body?.speaking),
+      interruption: Boolean(body?.interruption),
+    }, provider);
+    return NextResponse.json({ suggestion: suggestion.slice(0, 180) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed";
+    if (message === "privacy_off") return NextResponse.json({ error: message }, { status: 403 });
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
 }
