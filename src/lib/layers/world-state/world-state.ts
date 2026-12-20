@@ -1,4 +1,5 @@
 import type { AudioFeatures, VisualContext } from "../contracts";
+import { detectInteractionEvents, type InteractionEvent } from "../perception/interaction-event-detector";
 
 export type SignalSample = {
   timestamp: number;
@@ -11,6 +12,7 @@ export type WorldState = {
   windowStartedAt: number | null;
   updatedAt: number;
   sampleCount: number;
+  events: InteractionEvent[];
   audio: AudioFeatures;
   vision: VisualContext;
   transcript: string;
@@ -58,6 +60,7 @@ export function buildWorldState(
     windowStartedAt: recent[0]?.timestamp ?? null,
     updatedAt: now,
     sampleCount: recent.length,
+    events: detectInteractionEvents(recent),
     audio: {
       intensityPct: typeof audio.intensityPct === "number"
         ? Math.max(0, Math.min(100, audio.intensityPct))
