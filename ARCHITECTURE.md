@@ -368,18 +368,14 @@ export function dataPath(filename: string): string {
 
 ### Rate Limiting
 
-```typescript
-// validate.ts — allowRequest()
-// In-memory per-IP throttle with ~400ms gap
-const lastCall: Record<string, number> = {};
-export function allowRequest(ip: string, scope: string, gapMs: number): boolean {
-  const key = `${ip}:${scope}`;
-  const now = Date.now();
-  if (lastCall[key] && now - lastCall[key] < gapMs) return false;
-  lastCall[key] = now;
-  return true;
-}
-```
+The current HTTP boundary uses `src/lib/http/rate-limit.ts` and applies endpoint-specific limits to expensive model calls and state-changing APIs. The limiter:
+
+- Derives a client-address key from `x-real-ip` or the first `x-forwarded-for` value and hashes it before storage.
+- Uses Upstash Redis REST `INCR` and `EXPIRE` when the Redis URL and token are configured.
+- Falls back to an in-process memory bucket if Redis is not configured or unavailable. This fallback is process-scoped and is not a reliable cross-instance production limit.
+- Returns HTTP 429 with `Retry-After` when a route's configured limit is exceeded.
+
+Rate limits are abuse controls, not authentication. They do not provide user identity, tenant isolation, or a substitute for an authenticated edge/API gateway.
 
 ### Policy Safety Validation
 
