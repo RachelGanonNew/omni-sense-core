@@ -2,17 +2,17 @@ import { NextRequest } from "next/server";
 import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipeline";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import type { ObservationInput } from "@/lib/layers/contracts";
-import { allowRequest } from "@/lib/validate";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 import { readJsonBody } from "@/lib/http/request-body";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowRequest(ip, "omni-analyze-stream", 400)) {
+  const rate = await rateLimitRequest(req, "omni-analyze-stream", 30, 60_000);
+  if (!rate.allowed) {
     return new Response(JSON.stringify({ error: "rate_limited" }), {
       status: 429,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Retry-After": String(rate.retryAfter) },
     });
   }
 
