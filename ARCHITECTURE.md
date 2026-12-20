@@ -488,7 +488,7 @@ The runtime architecture is separate from the source-code layer architecture abo
 | Runtime layer | Responsibility | Current code |
 |---|---|---|
 | L1 Capture | Browser camera/microphone capture and bounded signal submission | Existing browser capture and API ingestion; capture scheduling is still client-owned |
-| L2 Perception | Cheap local audio/vision signals and optional richer perception | `layers/perception/audio-turn-detector.ts` provides browser-side RMS-based speech activity and turn-end heuristics; frame endpoint exists, but dedicated visual detectors and streaming STT are not implemented |
+| L2 Perception | Cheap local audio/vision signals and optional richer perception | `audio-turn-detector.ts` provides browser-side RMS speech activity/turn-end heuristics; `frame-change-detector.ts` computes downsampled local luminance-change hints without uploading pixels; dedicated object/pose detectors and streaming STT are not implemented |
 | L3 World State | Rolling, time-bounded representation of recent signals | `layers/world-state/world-state.ts`; accepts up to 120 samples from a 60-second window, keeps bounded transcript and visual hints |
 | L4 Memory | Longer-lived user-approved interaction context | `layers/memory/interaction-memory.ts` and `longMemory.ts`; user/tenant isolation and durable storage remain blockers |
 | L5a Decision Gate | Choose off, silent, local reflex, or cloud reasoning | `layers/decision/decision-gate.ts` |
@@ -514,7 +514,7 @@ Browser signal samples (optional rolling history)
 
 The world-state builder is an ephemeral reducer, not a persistent session store. The browser may submit `recentSamples`; the server bounds and validates them. If the browser sends only the current sample, the state is correspondingly limited to that sample. Do not interpret this as continuous server-side capture.
 
-The browser audio loop now uses a small hysteresis-based RMS detector (start/stop thresholds, hangover, and minimum speech duration) and emits a local `turn_end` UI detection. It is a low-cost voice-activity heuristic, not a neural VAD, diarization, or speech-to-text system; microphone audio is not sent to this detector's module or persisted by it.
+The browser audio loop now uses a small hysteresis-based RMS detector (start/stop thresholds, hangover, and minimum speech duration) and emits a local `turn_end` UI detection. It is a low-cost voice-activity heuristic, not a neural VAD, diarization, or speech-to-text system; microphone audio is not sent to this detector's module or persisted by it. The browser video loop now samples the permitted camera preview at a low resolution (32×18, at most once per second), computes mean luminance change locally, and forwards only bounded numeric motion metadata. Frame pixels are not uploaded or persisted by this detector. This is a coarse motion/scene-change hint, not object recognition, person detection, pose estimation, or emotion inference.
 
 ### Current limitations and next implementation steps
 
