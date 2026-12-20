@@ -17,10 +17,12 @@ export class FrameChangeDetector {
   private lastSampleAt = 0;
   private lastSignal: FrameChangeSignal = { available: false, motionLevel: 0, changed: false, sampledAt: 0 };
 
-  constructor(
-    private readonly sampleIntervalMs = 1_000,
-    private readonly threshold = 0.085,
-  ) {
+  private readonly sampleIntervalMs: number;
+  private readonly threshold: number;
+
+  constructor(sampleIntervalMs = 1_000, threshold = 0.085) {
+    this.sampleIntervalMs = Math.max(250, Math.min(10_000, Number.isFinite(sampleIntervalMs) ? sampleIntervalMs : 1_000));
+    this.threshold = Math.max(0, Math.min(1, Number.isFinite(threshold) ? threshold : 0.085));
     if (typeof document === "undefined") {
       this.canvas = null;
       this.context = null;
