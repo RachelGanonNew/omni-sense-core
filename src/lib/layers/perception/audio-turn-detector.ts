@@ -24,8 +24,8 @@ export class AudioTurnDetector {
     hangoverMs = 450,
     minSpeechMs = 120,
   ) {
-    this.startThreshold = Math.max(0, Number.isFinite(startThreshold) ? startThreshold : 0.06);
-    this.stopThreshold = Math.max(0, Math.min(this.startThreshold, Number.isFinite(stopThreshold) ? stopThreshold : 0.035));
+    this.startThreshold = Math.max(0.001, Math.min(1, Number.isFinite(startThreshold) ? startThreshold : 0.06));
+    this.stopThreshold = Math.max(0.0001, Math.min(this.startThreshold, Number.isFinite(stopThreshold) ? stopThreshold : 0.035));
     this.hangoverMs = Math.max(100, Math.min(2_000, Number.isFinite(hangoverMs) ? hangoverMs : 450));
     this.minSpeechMs = Math.max(0, Math.min(2_000, Number.isFinite(minSpeechMs) ? minSpeechMs : 120));
   }
