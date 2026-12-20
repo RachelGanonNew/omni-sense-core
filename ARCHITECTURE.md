@@ -26,8 +26,8 @@ Browser → POST /api/omnisense/analyze → Gemini 3 Pro → JSON insight → Br
 All Gemini API calls happen server-side for three reasons:
 
 1. **Security** — `GEMINI_API_KEY` is never sent to the client
-2. **Rate limiting** — per-IP throttling in `validate.ts` prevents abuse
-3. **Privacy enforcement** — server checks `privacyMode` before any external call; "off" mode returns 403
+2. **Rate limiting** — shared endpoint-specific limits use Upstash Redis when configured, with a weaker process-local fallback; this is abuse throttling, not authentication.
+3. **Privacy enforcement** — model-backed workflows check privacy mode before external calls; off mode rejects analysis and disables interaction-memory persistence. Exact response behavior is endpoint-specific.
 
 ### Privacy Architecture Trade-offs
 
@@ -35,7 +35,7 @@ Three privacy modes create distinct data paths:
 
 ```
 Cloud Mode:  Browser → Server → Gemini API → Response → Browser
-             (full features, data transits Google servers)
+             (model-backed analysis; submitted observations and selected frames may transit Google servers)
 
 Local Mode:  Browser → Server → Heuristic fallback → Browser
              (no external calls, reduced quality)
@@ -44,11 +44,11 @@ Off Mode:    Browser → Server → 403 Forbidden
              (zero analysis, maximum privacy)
 ```
 
-The trade-off is explicit: users choose their comfort level. In Cloud mode, we still minimize data — only structured features (intensity percentages, boolean flags, short transcript snippets capped at 220 chars) are sent, never raw audio/video.
+The trade-off is explicit: users choose their comfort level. Audio/video capture is browser-initiated; raw audio/video is not intentionally stored in interaction memory. Depending on the endpoint, structured observations, short transcript snippets, and selected image frames can be sent to the configured Gemini provider. See `PRIVACY.md` for current limits and data-flow details.
 
 ---
 
-## 2. Gemini 3 Pro Integration
+## 2. Gemini Provider Integration
 
 ### Model Configuration
 
@@ -66,7 +66,7 @@ The provider defaults to `gemini-3.8-flash`; set `GEMINI_MODEL` to override it. 
 | Feature | How We Use It |
 |---|---|
 | **Multimodal reasoning** | `analyze-frames` sends base64 video frames as `inlineData` parts alongside text prompts — true vision+language fusion |
-| **1M token context window** | `buildLongMemorySnippet()` injects up to 2200 chars of interaction history into every prompt, enabling cross-session continuity |
+| **Bounded context** | `buildLongMemorySnippet()` injects a bounded interaction-history snippet; the application does not depend on a 1M-token context window |
 | **Structured JSON output** | All prompts end with "Return ONLY JSON with keys: ..." — Gemini 3 reliably produces parseable JSON |
 | **Function calling patterns** | Agent tools (`tools.ts`) are structured as name+args pairs that Gemini proposes and we execute server-side |
 | **Streaming** | `/api/omnisense/analyze/stream` uses SSE to deliver insights as they generate |
@@ -98,7 +98,7 @@ if (fp - imp >= 3) {
 }
 ```
 
-This creates a **self-improving feedback loop**: user thumbs-down → more conservative prompts → fewer false positives.
+This is prompt-level calibration from recorded feedback, not model training. Live-suggestion feedback is only used after a minimum sample threshold; it does not guarantee fewer false positives.
 
 ### Context Window Optimization
 
