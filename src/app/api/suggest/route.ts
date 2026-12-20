@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion";
 import { normalizePerceptionEvents, perceptionEventsToSamples } from "@/lib/layers/perception/event-pipeline";
@@ -25,12 +26,17 @@ export async function POST(req: NextRequest) {
   try {
     const value = body.value as Record<string, unknown>;
     const rawIntensity = Number(value.intensityPct);
+    const suggestionId = randomUUID();
     const suggestion = await createLiveSuggestion({
       intensityPct: Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, rawIntensity)) : 0,
       speaking: value.speaking === true,
       interruption: value.interruption === true,
-    }, getReasoningProvider(), parseRecentSamples(value.recentSamples));
-    return NextResponse.json({ suggestion: suggestion.slice(0, 500), silent: !suggestion });
+    }, getReasoningProvider(), parseRecentSamples(value.recentSamples), suggestionId);
+    return NextResponse.json({
+      suggestion: suggestion.slice(0, 500),
+      suggestionId: suggestion ? suggestionId : null,
+      silent: !suggestion,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed";
     const status =
