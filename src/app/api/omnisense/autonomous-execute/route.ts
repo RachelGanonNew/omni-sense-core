@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
 import { agentAddEvent } from "@/lib/agentStore";
@@ -20,7 +20,7 @@ export type AutonomousAction = {
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const provider = getReasoningProvider();
     const body = await req.json().catch(() => ({}));
     const { transcript, notes, meetingSummary, executeMode } = body || {};
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Provide transcript, notes, or meetingSummary" }, { status: 400 });
     }
 
-    if (!apiKey) {
+    if (!provider) {
       // Demo fallback
       const demoActions: AutonomousAction[] = [
         {
@@ -98,8 +98,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ actions: demoActions, mode: "demo" });
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
     const accuracyHint = stats.total > 5
       ? `User feedback accuracy: ${(stats.accuracy * 100).toFixed(0)}%. ${stats.accuracy < 0.7 ? "Be more conservative with confidence scores." : "Maintain current quality."}`
@@ -136,8 +135,7 @@ Return ONLY a JSON array of action objects. No markdown, no explanation.`;
     let text = "";
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-        text = resp.response.text().trim();
+        text = await provider.generateText(prompt);
         break;
       } catch (e) {
         if (attempt === 2) throw e;
