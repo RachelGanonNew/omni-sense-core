@@ -954,6 +954,28 @@ export default function Home() {
     }
   };
 
+  const finalizeSuggestion = async (outcome: "accepted" | "dismissed" | "ignored") => {
+    if (!suggestionId || suggestionRated) return;
+    try {
+      const response = await fetch("/api/suggest/outcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId, outcome }),
+      });
+      if (!response.ok) {
+        setSuggestionFeedbackMsg("Could not save outcome");
+        return;
+      }
+      setSuggestionRated(true);
+      setSuggestionFeedbackMsg(
+        outcome === "accepted" ? "Suggestion marked as used" :
+        outcome === "dismissed" ? "Suggestion dismissed" : "Suggestion ignored",
+      );
+    } catch {
+      setSuggestionFeedbackMsg("Could not save outcome");
+    }
+  };
+
   const rateAction = async (actionId: string, rating: "up" | "down", correction?: string) => {
     try {
       const action = actionQueue.find((a) => a.id === actionId);
@@ -1504,7 +1526,7 @@ export default function Home() {
           </div>
           {suggestionId && (
             <div className="mt-2 flex items-center justify-end gap-2 text-xs text-slate-500">
-              <span>{suggestionFeedbackMsg || (suggestionRated ? "Feedback received" : "Was this suggestion helpful?")}</span>
+              <span>{suggestionFeedbackMsg || (suggestionRated ? "Suggestion finalized" : "Was this suggestion helpful or used?")}</span>
               <button
                 type="button"
                 disabled={suggestionRated}
@@ -1520,6 +1542,30 @@ export default function Home() {
                 className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
               >
                 Not helpful
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("accepted")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Use
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("dismissed")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void finalizeSuggestion("ignored")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Ignore
               </button>
             </div>
           )}
