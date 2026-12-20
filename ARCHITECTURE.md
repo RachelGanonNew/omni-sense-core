@@ -489,7 +489,7 @@ The runtime architecture is separate from the source-code layer architecture abo
 |---|---|---|
 | L1 Capture | Browser camera/microphone capture and bounded signal submission | Existing browser capture and API ingestion; capture scheduling is still client-owned |
 | L2 Perception | Cheap local audio/vision signals and optional richer perception | `audio-turn-detector.ts` provides browser-side RMS speech activity/turn-end heuristics; `frame-change-detector.ts` computes downsampled local luminance-change hints without uploading pixels; `event-pipeline.ts` normalizes untrusted signal batches into bounded discriminated events and folds them into World State samples; dedicated object/pose detectors and streaming STT are not implemented |
-| L3 World State | Rolling, time-bounded representation of recent signals | `layers/world-state/world-state.ts`; accepts up to 120 samples from a 60-second window, keeps bounded transcript and visual hints |
+| L3 World State | Rolling, time-bounded representation of recent signals and observable transitions | `layers/world-state/world-state.ts` accepts up to 120 samples from a 60-second window and includes a bounded event timeline from `interaction-event-detector.ts` (speech start/end, high intensity, supplied interruption flags, local scene changes, transcript observations); no speaker identity or social-intent inference |
 | L4 Memory | Longer-lived user-approved interaction context | `layers/memory/interaction-memory.ts` and `longMemory.ts`; user/tenant isolation and durable storage remain blockers |
 | L5a Decision Gate | Choose off, silent, local reflex, or cloud reasoning | `layers/decision/decision-gate.ts` |
 | L5b Reflex | Deterministic low-latency response for narrow observable signals | `layers/reflex/reflex-engine.ts`; currently covers interruption and high speaking intensity only |
@@ -519,7 +519,7 @@ The browser audio loop now uses a small hysteresis-based RMS detector (start/sto
 ### Current limitations and next implementation steps
 
 1. Add real local VAD and visual detectors behind typed perception interfaces; current deterministic reflexes use only supplied signals.
-2. Add a multi-person event tracker and temporal reasoning over sustained interactions rather than relying only on a rolling signal reducer.
+2. Extend the current single-stream observable event timeline into multi-person tracking and richer temporal reasoning; speaker identity and cross-person turn attribution are not available yet.
 3. Add a durable user-scoped suggestion registry and outcome lifecycle (accepted/dismissed/ignored/expired) so feedback can be verified and evaluated across sessions.
 4. Add authenticated user identity before introducing user-scoped world-state or memory persistence. Never trust a client-provided user ID as an authorization boundary.
 5. Replace process/local-file state with a durable tenant-aware database before multi-user production deployment.
