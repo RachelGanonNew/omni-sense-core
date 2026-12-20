@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { appendInteraction, buildLongMemorySnippet } from "@/lib/longMemory";
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const provider = getReasoningProvider();
+    if (!provider) {
       return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
     }
     const body = await req.json();
     const { intensityPct, speaking, interruption } = body ?? {};
     const { preferences } = getOmniContext();
     const longMemory = await buildLongMemorySnippet({ preferences: preferences || {}, limit: 18, maxChars: 1600 });
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
     const system = `Role: You are OmniSense — The Tactical Fixer.
 You are a high-speed social intelligence engine. Give the user the "Perfect Move" to handle any social friction instantly. Keep analysis minimal, solution maximal.
@@ -45,11 +44,7 @@ ${longMemory || ""}
 Generate the 3-line structured output. If interruption=yes, prioritize de-escalation and inclusion.
 If speaking=true and intensity is high, encourage brevity and invite others.`;
 
-    const res = await model.generateContent({ contents: [
-      { role: "user", parts: [{ text: system }] },
-      { role: "user", parts: [{ text: user }] },
-    ]});
-    const text = res.response.text().trim();
+    const text = await provider.generateText(`${system}\n\n${user}`);
     try {
       await appendInteraction(
         "suggest",
