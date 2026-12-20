@@ -3,40 +3,59 @@ import { runAnalysisPipeline } from "@/lib/layers/orchestration/analysis-pipelin
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import type { ObservationInput } from "@/lib/layers/contracts";
 import { allowRequest } from "@/lib/validate";
+import { readJsonBody } from "@/lib/http/request-body";
+
+const MAX_FRAME_CHARS = 1_500_000;
+const MAX_TOTAL_FRAME_CHARS = 7_000_000;
 
 export async function POST(req: NextRequest) {
-  try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    if (!allowRequest(ip, "omni-analyze-frames", 400)) {
-      return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-    }
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  if (!allowRequest(ip, "omni-analyze-frames", 400)) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
 
-    const body = await req.json();
-    const frames = Array.isArray(body?.frames) ? body.frames.slice(0, 12) : [];
+  const body = await readJsonBody(req, 8 * 1024 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
+
+  try {
+    const value = body.value as Record<string, unknown>;
+    const frames = Array.isArray(value.frames) ? value.frames.slice(0, 12) : [];
     if (!frames.length) return NextResponse.json({ error: "frames array required" }, { status: 400 });
 
     const images: Array<{ mimeType: string; data: string }> = [];
-    for (const frame of frames) {
-      let mimeType = typeof frame?.mime === "string" ? frame.mime : "image/png";
-      let data = typeof frame?.base64 === "string" ? frame.base64 : "";
-      if (!data && typeof frame?.dataUrl === "string") {
-        const match = frame.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+    let totalChars = 0;
+    for (const frameValue of frames) {
+      if (!frameValue || typeof frameValue !== "object" || Array.isArray(frameValue)) continue;
+      const frame = frameValue as Record<string, unknown>;
+      let mimeType = typeof frame.mime === "string" ? frame.mime : "image/png";
+      let data = typeof frame.base64 === "string" ? frame.base64 : "";
+
+      if (!data && typeof frame.dataUrl === "string") {
+        const match = frame.dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
         if (match) {
           mimeType = match[1];
           data = match[2];
         }
       }
-      if (data && /^image\/(png|jpeg|webp)$/i.test(mimeType)) images.push({ mimeType, data });
+
+      if (!/^image\/(png|jpeg|webp)$/i.test(mimeType)) continue;
+      if (!data || data.length > MAX_FRAME_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) continue;
+      totalChars += data.length;
+      if (totalChars > MAX_TOTAL_FRAME_CHARS) {
+        return NextResponse.json({ error: "frames_payload_too_large" }, { status: 413 });
+      }
+      images.push({ mimeType: mimeType.toLowerCase(), data });
     }
     if (!images.length) return NextResponse.json({ error: "valid_image_frames_required" }, { status: 400 });
 
     const observation: ObservationInput = {
-      transcript: typeof body?.transcript === "string" ? body.transcript.slice(0, 4000) : "",
+      transcript: typeof value.transcript === "string" ? value.transcript.slice(0, 4000) : "",
       visionHints: { scene: "user-provided video frames", objects: [] },
       images,
     };
-    const provider = getReasoningProvider();
-    const result = await runAnalysisPipeline(observation, provider, body?.overrideSystemInstruction);
+    const override = typeof value.overrideSystemInstruction === "string"
+      ? value.overrideSystemInstruction.slice(0, 6000) : undefined;
+    const result = await runAnalysisPipeline(observation, getReasoningProvider(), override);
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "analysis_failed";
