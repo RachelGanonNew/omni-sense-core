@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { coerceInsight } from "@/lib/validate";
+import { rateLimitRequest } from "@/lib/http/rate-limit";
 
 function extractJsonBlock(text: string): string {
   const s = text.indexOf("{");
@@ -15,6 +16,13 @@ function extractJsonBlock(text: string): string {
 
 export async function GET(req: NextRequest) {
   try {
+    const rate = await rateLimitRequest(req, "omni-evaluate", 3, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: "rate_limited" }, {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfter) },
+      });
+    }
     const provider = getReasoningProvider();
     if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
 
