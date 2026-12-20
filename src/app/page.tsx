@@ -22,6 +22,9 @@ export default function Home() {
   const [suggestion, setSuggestion] = useState<string>(
     "The Leak: Waiting for input — no live context yet.\nThe Fix: Enable mic and camera to start.\nThe Vibe: Relaxed, ready."
   );
+  const [suggestionId, setSuggestionId] = useState<string | null>(null);
+  const [suggestionRated, setSuggestionRated] = useState(false);
+  const [suggestionFeedbackMsg, setSuggestionFeedbackMsg] = useState("");
   const [notes, setNotes] = useState("");
   const [notesIsDraft, setNotesIsDraft] = useState(false);
   const [summary, setSummary] = useState<string>("");
@@ -609,7 +612,13 @@ export default function Home() {
             if (!response.ok) return;
             const result = await response.json();
             const msg = typeof result.suggestion === "string" ? result.suggestion.trim() : "";
-            if (msg) speakRef.current?.speak(msg);
+            if (msg) {
+              setSuggestion(msg);
+              setSuggestionId(typeof result.suggestionId === "string" ? result.suggestionId : null);
+              setSuggestionRated(false);
+              setSuggestionFeedbackMsg("");
+              speakRef.current?.speak(msg);
+            }
           } catch {}
         };
 
@@ -920,6 +929,25 @@ export default function Home() {
       prev.map((a) => a.status === "proposed" && a.confidence >= 0.7 ? { ...a, status: "executed", executedAt: Date.now() } : a)
     );
     setActionQueueMsg("High-confidence actions approved");
+  };
+
+  const rateSuggestion = async (rating: "up" | "down") => {
+    if (!suggestionId || suggestionRated) return;
+    try {
+      const response = await fetch("/api/suggest/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId, rating }),
+      });
+      if (!response.ok) {
+        setSuggestionFeedbackMsg("Could not save feedback");
+        return;
+      }
+      setSuggestionRated(true);
+      setSuggestionFeedbackMsg("Thanks — feedback saved");
+    } catch {
+      setSuggestionFeedbackMsg("Could not save feedback");
+    }
   };
 
   const rateAction = async (actionId: string, rating: "up" | "down", correction?: string) => {
@@ -1470,6 +1498,27 @@ export default function Home() {
           <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-800">
             {suggestion}
           </div>
+          {suggestionId && (
+            <div className="mt-2 flex items-center justify-end gap-2 text-xs text-slate-500">
+              <span>{suggestionFeedbackMsg || (suggestionRated ? "Feedback received" : "Was this suggestion helpful?")}</span>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void rateSuggestion("up")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Helpful
+              </button>
+              <button
+                type="button"
+                disabled={suggestionRated}
+                onClick={() => void rateSuggestion("down")}
+                className="rounded-md border border-slate-200 px-2 py-1 text-slate-700 disabled:opacity-50"
+              >
+                Not helpful
+              </button>
+            </div>
+          )}
           <video ref={videoRef} className="hidden h-[1px] w-[1px]" muted playsInline />
         </section>
 
