@@ -49,7 +49,7 @@ OmniSense goes **beyond analysis to execute actions**. This is the core differen
 ```mermaid
 flowchart TD
     A[Meeting Context<br/>notes + transcript + summary] --> B[POST /api/omnisense/autonomous-execute]
-    B --> C[Gemini 3 Pro extracts 3-5 structured actions]
+    B --> C[Configured Gemini model proposes structured actions]
     C --> D[Actions Queue UI — proposed status]
     D --> E{User Review}
     E -->|Execute| F[Action Executed]
@@ -98,7 +98,7 @@ Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.j
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js 18+**
+- **Node.js 20.9+** (Node.js 22 is used in CI)
 - **Google Gemini API key** — [Google AI Studio](https://aistudio.google.com/)
 
 ### Setup
@@ -445,8 +445,8 @@ curl -X POST http://localhost:3000/api/agent/run \
 |---|---|
 | **Framework** | Next.js 16.1.6 (App Router, Turbopack) |
 | **UI** | React 19, Tailwind CSS 4 |
-| **AI** | Google Gemini 3 Pro (`@google/generative-ai` 0.24.1) |
-| **Persistence** | Upstash Redis (production) / local JSONL + JSON (dev) |
+| **AI** | Configurable Gemini model (default `gemini-3.8-flash`); legacy `@google/generative-ai` SDK |
+| **Persistence** | Mixed Redis and local-file stores; local-file stores are not durable or tenant-isolated in serverless production |
 | **Deployment** | Vercel (recommended), Netlify |
 | **PWA** | Service worker, Web App Manifest |
 | **Compiler** | React Compiler (babel-plugin-react-compiler 1.0.0) |
