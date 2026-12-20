@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const { intent = "adaptive facilitation" } = body || {};
-    const apiKey = process.env.GEMINI_API_KEY;
+    const provider = getReasoningProvider();
 
     // Fallback skeleton when offline
-    if (!apiKey) {
+    if (!provider) {
       const id = `pol_${Math.random().toString(36).slice(2,8)}`;
       const proposal = {
         id,
@@ -23,8 +23,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ proposal, offline: true });
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
     const sys = `You author short-lived, safe, verifiable policies for a daily-assistant. Output JSON with keys: id,intent,triggers,actions,safeguards,verify,ttlMs,priority. Avoid medical or sensitive-inference scopes.`;
     const prompt = `${sys}\nIntent: ${intent}\nReturn ONLY JSON.`;
@@ -34,8 +33,7 @@ export async function POST(req: NextRequest) {
       let lastErr: any = null;
       for (let i = 0; i < attempts; i++) {
         try {
-          const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-          return resp.response.text().trim();
+          return await provider.generateText(prompt);
         } catch (e: any) {
           lastErr = e;
           await new Promise((r) => setTimeout(r, delay + Math.floor(Math.random() * 100)));
