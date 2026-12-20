@@ -33,10 +33,12 @@ export async function POST(req: NextRequest) {
       speaking: value.speaking === true,
       interruption: value.interruption === true,
     }, getReasoningProvider(), parseRecentSamples(value.recentSamples), suggestionId);
+    const registered = suggestion ? await createSuggestionRecord(suggestionId) : false;
     return NextResponse.json({
       suggestion: suggestion.slice(0, 500),
-      suggestionId: suggestion ? suggestionId : null,
+      suggestionId: registered ? suggestionId : null,
       silent: !suggestion,
+      feedbackAvailable: registered,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed";
