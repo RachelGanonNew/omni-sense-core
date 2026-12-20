@@ -74,6 +74,9 @@ ${JSON.stringify(worldState)}
 Relevant interaction memory:
 ${memory || "(none)"}
 
+Feedback calibration:
+${feedbackHint}
+
 If evidence is insufficient, recommend staying silent rather than inventing an interpretation.`;
   const suggestion = (await provider.generateText(prompt)).trim().slice(0, 500);
   if (suggestion) {
