@@ -37,6 +37,7 @@ export async function runAnalysisPipeline(
     observation,
     longMemory,
     tuning: context.tuning,
+    images: observation.images,
   });
   const confidence = await provider.scoreConfidence(raw);
   const result = presentInsight({ ...raw, confidence });
