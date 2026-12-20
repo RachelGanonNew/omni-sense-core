@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import pathModule from "node:path";
 import { dataPath } from "./dataDir";
-import { transitionSuggestionRecord, type SuggestionRecord, type SuggestionRatingResult } from "./suggestionLifecycle";
-export { transitionSuggestionRecord } from "./suggestionLifecycle";
-export type { SuggestionRecord, SuggestionRatingResult } from "./suggestionLifecycle";
+import { transitionSuggestionOutcome, transitionSuggestionRecord, type SuggestionOutcome, type SuggestionRecord, type SuggestionRatingResult } from "./suggestionLifecycle";
+export { transitionSuggestionOutcome, transitionSuggestionRecord } from "./suggestionLifecycle";
+export type { SuggestionOutcome, SuggestionRecord, SuggestionRatingResult } from "./suggestionLifecycle";
 
 const TTL_SECONDS = 24 * 60 * 60;
 
@@ -111,6 +111,56 @@ export async function rateSuggestionRecord(
     if (!fs.existsSync(path)) return "not_found";
     const record = JSON.parse(fs.readFileSync(path, "utf8")) as SuggestionRecord;
     const transition = transitionSuggestionRecord(record, rating, now);
+    if (transition.result === "recorded" && transition.record) {
+      writeLocal(transition.record);
+    }
+    return transition.result;
+  } catch {
+    return "not_found";
+  }
+}
+
+const OUTCOME_SCRIPT = [
+  "local raw = redis.call('GET', KEYS[1])",
+  "if not raw then return 'not_found' end",
+  "local ok, record = pcall(cjson.decode, raw)",
+  "if not ok or type(record) ~= 'table' then return 'not_found' end",
+  "if tonumber(record.expiresAt or 0) <= tonumber(ARGV[2]) then return 'expired' end",
+  "if record.status ~= 'pending' then return 'already_rated' end",
+  "record.status = ARGV[1]",
+  "record.ratedAt = tonumber(ARGV[2])",
+  "local ttl = math.max(1, math.ceil((tonumber(record.expiresAt) - tonumber(ARGV[2])) / 1000))",
+  "redis.call('SET', KEYS[1], cjson.encode(record), 'EX', ttl)",
+  "return 'recorded'",
+].join("\n");
+
+export async function recordSuggestionOutcome(
+  id: string,
+  outcome: SuggestionOutcome,
+  now = Date.now(),
+): Promise<SuggestionRatingResult> {
+  const cfg = redisConfig();
+  if (cfg) {
+    try {
+      const result = await redisCommand(
+        "eval/" + encodeURIComponent(OUTCOME_SCRIPT) + "/1/" +
+          encodeURIComponent(redisKey(id)) + "/" + outcome + "/" + now,
+      );
+      const value = result.result;
+      if (value === "recorded" || value === "not_found" || value === "expired" || value === "already_rated") {
+        return value;
+      }
+      throw new Error("invalid_suggestion_store_response");
+    } catch {
+      return "unavailable";
+    }
+  }
+
+  try {
+    const file = recordPath(id);
+    if (!fs.existsSync(file)) return "not_found";
+    const record = JSON.parse(fs.readFileSync(file, "utf8")) as SuggestionRecord;
+    const transition = transitionSuggestionOutcome(record, outcome, now);
     if (transition.result === "recorded" && transition.record) {
       writeLocal(transition.record);
     }
