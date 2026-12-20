@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "./layers/reasoning/provider-factory";
 import { getOmniContext } from "./omnisenseStore";
 import { agentAddEvent, agentGet } from "./agentStore";
 import { toolsSchemaSummary, executeTool, ToolCall } from "./tools";
@@ -22,8 +22,8 @@ export type AgentStepOutput = {
 };
 
 export async function runAgentStep(input: AgentStepInput): Promise<AgentStepOutput> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const provider = getReasoningProvider();
+  if (!provider) {
     const demo: AgentStepOutput = { thoughts: "Demo: no API key present", toolCalls: [], final: "No-op" };
     agentAddEvent("system", { kind: "agent.step", details: demo });
     return demo;
@@ -35,9 +35,7 @@ export async function runAgentStep(input: AgentStepInput): Promise<AgentStepOutp
   const stats = sess?.stats || {};
 
   const schema = toolsSchemaSummary();
-  const modelName = process.env.GEMINI_MODEL || "gemini-3-pro-preview";
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: modelName });
+
 
   const longCtx = assembleLongContext();
   const longMemory = await buildLongMemorySnippet({ preferences: prefs, limit: 24, maxChars: 2200 });
@@ -116,8 +114,7 @@ INPUTS:
     let lastErr: any = null;
     for (let i = 0; i < attempts; i++) {
       try {
-        const resp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
-        return resp.response.text().trim();
+        return await provider.generateText(prompt);
       } catch (e: any) {
         lastErr = e;
         await new Promise((r) => setTimeout(r, delay + Math.floor(Math.random() * 100)));
