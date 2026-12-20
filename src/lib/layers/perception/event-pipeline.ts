@@ -1,9 +1,11 @@
 import type { AudioFeatures, VisualContext } from "../contracts";
 import type { SignalSample } from "../world-state/world-state";
 
+type VisualSignalPayload = { motionLevel?: number; sceneChanged?: boolean; sampledAt?: number };
+
 export type PerceptionEvent =
   | { id: string; sessionId: string; timestamp: number; type: "audio_signal"; payload: AudioFeatures }
-  | { id: string; sessionId: string; timestamp: number; type: "visual_signal"; payload: Pick<VisualContext, "motionLevel" | "sceneChanged" | "sampledAt"> }
+  | { id: string; sessionId: string; timestamp: number; type: "visual_signal"; payload: VisualSignalPayload }
   | { id: string; sessionId: string; timestamp: number; type: "transcript_final"; payload: { text: string } };
 
 const MAX_EVENTS = 360;
@@ -55,7 +57,7 @@ export function normalizePerceptionEvents(
     }
 
     if (isRecord(raw.vision)) {
-      const visual: Pick<VisualContext, "motionLevel" | "sceneChanged" | "sampledAt"> = {
+      const visual: VisualSignalPayload = {
         ...(typeof raw.vision.motionLevel === "number" && Number.isFinite(raw.vision.motionLevel)
           ? { motionLevel: Math.max(0, Math.min(1, raw.vision.motionLevel)) } : {}),
         ...(typeof raw.vision.sceneChanged === "boolean" ? { sceneChanged: raw.vision.sceneChanged } : {}),
