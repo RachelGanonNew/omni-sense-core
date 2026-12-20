@@ -35,7 +35,11 @@ export class FrameChangeDetector {
   sample(video: HTMLVideoElement | null, now = Date.now()): FrameChangeSignal {
     if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
         video.videoWidth <= 0 || video.videoHeight <= 0 || !this.context || !this.canvas) {
-      return { available: false, motionLevel: 0, changed: false, sampledAt: now };
+      // Do not reuse a stale "changed" result when the camera is unavailable.
+      this.previous = null;
+      this.lastSampleAt = 0;
+      this.lastSignal = { available: false, motionLevel: 0, changed: false, sampledAt: now };
+      return this.lastSignal;
     }
     if (now - this.lastSampleAt < this.sampleIntervalMs) {
       return this.lastSignal;
@@ -65,7 +69,9 @@ export class FrameChangeDetector {
       this.lastSignal = { available: true, motionLevel: Number(motionLevel.toFixed(3)), changed: motionLevel >= this.threshold, sampledAt: now };
       return this.lastSignal;
     } catch {
-      return { available: false, motionLevel: 0, changed: false, sampledAt: now };
+      this.previous = null;
+      this.lastSignal = { available: false, motionLevel: 0, changed: false, sampledAt: now };
+      return this.lastSignal;
     }
   }
 
