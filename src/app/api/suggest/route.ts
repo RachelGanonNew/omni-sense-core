@@ -1,22 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { createLiveSuggestion } from "@/lib/layers/orchestration/live-suggestion";
+import { readJsonBody } from "@/lib/http/request-body";
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const provider = getReasoningProvider();
-    if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
+  const body = await readJsonBody(req, 16 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.error }, { status: body.status });
 
+  try {
+    const value = body.value as Record<string, unknown>;
+    const rawIntensity = Number(value.intensityPct);
     const suggestion = await createLiveSuggestion({
-      intensityPct: Number(body?.intensityPct) || 0,
-      speaking: Boolean(body?.speaking),
-      interruption: Boolean(body?.interruption),
-    }, provider);
-    return NextResponse.json({ suggestion: suggestion.slice(0, 180) });
+      intensityPct: Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, rawIntensity)) : 0,
+      speaking: value.speaking === true,
+      interruption: value.interruption === true,
+    }, getReasoningProvider());
+    return NextResponse.json({ suggestion: suggestion.slice(0, 500) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed";
-    if (message === "privacy_off") return NextResponse.json({ error: message }, { status: 403 });
-    return NextResponse.json({ error: "failed" }, { status: 500 });
+    const status =
+      message === "privacy_off" ? 403 :
+      message === "reasoning_provider_unavailable" ? 503 : 500;
+    return NextResponse.json({ error: status === 500 ? "failed" : message }, { status });
   }
 }
