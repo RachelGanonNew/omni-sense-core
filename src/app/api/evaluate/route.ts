@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getReasoningProvider } from "@/lib/layers/reasoning/provider-factory";
 import { getOmniContext } from "@/lib/omnisenseStore";
 import { coerceInsight, scoreConfidence } from "@/lib/validate";
 
@@ -15,12 +15,11 @@ function extractJsonBlock(text: string): string {
 
 export async function GET(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
+    const provider = getReasoningProvider();
+    if (!provider) return NextResponse.json({ error: "Missing GEMINI_API_KEY" }, { status: 500 });
 
     const { systemInstruction, preferences, historySnippet } = getOmniContext();
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-3-pro-preview" });
+
 
      const url = new URL(req.url);
      const n = Math.max(1, Math.min(6, Number(url.searchParams.get("n") || 4)));
@@ -36,8 +35,7 @@ Requirements:
 - Keep transcript 1-2 sentences, no protected traits.
 `;
 
-     const genResp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: genPrompt }] }] });
-     let casesText = extractJsonBlock(genResp.response.text().trim());
+     let casesText = extractJsonBlock(await provider.generateText(genPrompt));
      let cases: Array<{ title: string; transcript: string; visionHints?: any }> = [];
      try {
        const parsed = JSON.parse(casesText);
@@ -61,19 +59,11 @@ Instructions:
 - action_recommendation should be the 4-line Social Translator structure (Vibe / Hidden Meaning / Social Red Flags / Social Script).
 - Be concise, actionable, and avoid sensitive attribute inferences.`;
 
-      const contents: any[] = [
-        { role: "user", parts: [{ text: header }] },
-        { role: "user", parts: [{ text: `Transcript snippet: ${String(c?.transcript || "").slice(0, 1000)}` }] },
-      ];
-      if (c?.visionHints) {
-        contents.push({ role: "user", parts: [{ text: `Vision hints: ${JSON.stringify(c.visionHints)}` }] });
-      }
-
-      const resp = await model.generateContent({ contents });
-      let text = extractJsonBlock(resp.response.text().trim());
+      const scenarioPrompt = `${header}\n\nTranscript snippet: ${String(c?.transcript || "").slice(0, 1000)}${c?.visionHints ? `\nVision hints: ${JSON.stringify(c.visionHints)}` : ""}`;
+      let text = extractJsonBlock(await provider.generateText(scenarioPrompt));
       const parsed = JSON.parse(text);
       const coerced = coerceInsight(parsed);
-      coerced.confidence = await scoreConfidence(genAI, coerced);
+      coerced.confidence = await provider.scoreConfidence(coerced);
 
       // Dynamic rubric scoring (no fixed rules): judge how well the output demonstrates key competencies.
       const rubricPrompt = `Score the assistant output for quality across these competencies (0 to 1). Return ONLY JSON.
@@ -96,8 +86,7 @@ analysis: ${coerced.analysis}
 action_recommendation: ${coerced.action_recommendation}
 `;
 
-      const scoreResp = await model.generateContent({ contents: [{ role: "user", parts: [{ text: rubricPrompt }] }] });
-      let scoreText = extractJsonBlock(scoreResp.response.text().trim());
+      let scoreText = extractJsonBlock(await provider.generateText(rubricPrompt));
       let score: any = {};
       try { score = JSON.parse(scoreText); } catch { score = {}; }
 
