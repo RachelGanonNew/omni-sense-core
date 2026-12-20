@@ -12,7 +12,7 @@ Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ## 🎯 Gemini 3 Hackathon Fit
 
-- **🧠 Marathon Agent**: Autonomous Planner + Action Queue + long‑term memory form a background agent that keeps drafting goals, creating tasks, and maintaining continuity across days of interactions.
+- **Agent workflows**: user-triggered planning and action proposals can use shared orchestration, an action queue, and configured memory. This is not a continuously running background agent.
 - **👨‍🏫 Real‑Time Teacher**: Live mic/cam + glasses sensors drive streaming “social translation” — a 4‑line script that explains the vibe, hidden meaning, social red flags, and what to say next.
 - **Evaluation and feedback**: verification feedback, evaluation endpoints, and audit artifacts provide signals for review and prompt calibration; they do not constitute model training or a validated continuous-improvement system.
 
@@ -155,14 +155,14 @@ npm run lint     # ESLint
 
 - **Interaction coaching** — structured suggestions based on supplied context and bounded audio/visual heuristics. The system cannot reliably detect sarcasm, hidden meaning, emotion, or intent from these signals.
 - **Autonomous Planner ("Marathon Agent")** — Always‑ready agent that turns a goal into multi-step tool calls (`web.search`, `tasks.create`, `calendar.create_event`, `notes.write`) and logs thought signatures, accuracy, and verification for each step.
-- **Auto Follow-ups** — Background drafts of follow-up plans and notes from `/api/agent/report`; one click turns them into structured tasks, calendar links, and documents via the **Action Queue**.
+- **Follow-up reports** — `/api/agent/report` can generate a report on request; it is not a background scheduler.
 - **Interaction memory** — selected interactions can be persisted to Upstash Redis when configured, with local JSONL fallback. Other filesystem-backed stores may be ephemeral on serverless deployments; persistence is not guaranteed for every interaction.
 - **Policy Engine ("Brain")** — AI-generated short-lived policies with triggers, actions, safeguards, cooldowns, and verification claims; evaluated against live observations to keep behavior safe and consistent.
-- **Confidence Scoring** — A second Gemini call self-scores each insight (0–1) for clarity, actionability, and safety, feeding into UI bars and conservative vs. proactive tuning.
+- **Confidence scoring** — selected workflows ask the configured model to provide a confidence estimate; it is a model-generated heuristic, not a calibrated probability.
 - **Evaluation System** — Dynamically generated synthetic scenarios with rubric scoring across 4 competencies (high reasoning, chain of command, location awareness, social interaction).
 - **AI glasses bridge prototype** — simulated sensor bridge and a `VendorX` placeholder; real hardware integration and validated engagement detection are not implemented.
-- **Phone Camera Pairing** — WebRTC signaling via server-side session store; desktop receives video from phone camera so you can wear your phone as a body camera and see live coaching on your laptop.
-- **Conversational Voice** — Streaming micro-coaching via browser speech synthesis when in Voice mode (earphones recommended).
+- **Phone camera pairing** — WebRTC signaling uses a server-side session store. Session state is ephemeral on serverless platforms; production use needs durable, access-controlled signaling storage.
+- **Conversational voice** — browser speech synthesis can read selected coaching output; it is not streaming speech generation.
 - **PWA Support** — Service worker registration, `manifest.json`, and iOS safe-area handling.
 - **Draft Placeholders** — Auto-drafted Planner goals and Follow-ups notes appear in light grey; typing replaces them; draft text is not sent to the backend until you choose.
 
