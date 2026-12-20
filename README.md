@@ -3,7 +3,7 @@
 > **A live social translator that turns real‑world interactions into coaching and autonomous action.**
 
 Proactive, privacy-first multimodal **Cognitive Second Brain** for meetings, classrooms, and daily life.  
-Built with **Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Gemini 3 Pro**.
+Built with **Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Gemini API**.
 
 Live URL: <https://omnisense-orchestrator.vercel.app>  
 Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
@@ -16,19 +16,19 @@ Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 - **👨‍🏫 Real‑Time Teacher**: Live mic/cam + glasses sensors drive streaming “social translation” — a 4‑line script that explains the vibe, hidden meaning, social red flags, and what to say next.
 - **☯️ Vibe Engineering**: Thought signatures, verification tools, synthetic eval (`/api/evaluate`), and audit artifacts create a closed feedback loop that continuously measures and improves behavior.
 
-OmniSense is not a prompt wrapper, not baseline RAG, and not a generic chatbot. It is a **tool‑calling orchestrator** that runs multi‑step plans, writes to long‑term memory, researches people, manages tasks, and verifies itself.
+OmniSense is an evolving multimodal assistant prototype with shared analysis, orchestration, and memory layers. Production claims depend on completing authentication, tenant isolation, durable persistence, and end-to-end validation.
 
 ---
 
 ## 🤖 Gemini 3 Integration
 
-**Model:** `gemini-3.0-pro` via `@google/generative-ai` 0.24.1
+**Default model:** `gemini-3.8-flash` (overridable with `GEMINI_MODEL`). The current adapter still uses the legacy `@google/generative-ai` Generate Content API; migration to Google's current SDK/API remains outstanding.
 
 ### Key Features Leveraged
 
 | Gemini 3 Feature | How OmniSense Uses It |
 |---|---|
-| **1M token context window** | Injects weeks of interaction history (Upstash Redis) into every prompt for cross-session continuity |
+| **Context-aware prompts** | Adds a bounded memory/context summary when available; this is not a claim of a fixed context-window size |
 | **Native multimodal reasoning** | `analyze-frames` sends base64 video frames as `inlineData` parts — true vision+language fusion in a single call |
 | **Structured JSON output** | All prompts enforce strict JSON schemas; Gemini 3 reliably produces parseable structured data |
 | **Function calling patterns** | 8 agent tools (web search, calendar, tasks, memory, notes, verification) proposed by Gemini and executed server-side |
@@ -36,7 +36,7 @@ OmniSense is not a prompt wrapper, not baseline RAG, and not a generic chatbot. 
 
 ### Why Gemini 3 Over Alternatives
 
-Gemini 3's **1M token context window** is critical — we inject full interaction history without truncation. Native multimodal support means video frames + audio features + text go into a single reasoning call, not separate pipelines. And for a Gemini 3 Hackathon, it's the natural choice.
+The provider adapter centralizes model access and supports configurable model selection. Prompt context is bounded by the application; model context limits and latency depend on the configured provider/model.
 
 ---
 
@@ -113,13 +113,13 @@ Create **`.env.local`** in the project root:
 ```env
 # Required
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.0-pro          # optional, defaults to gemini-3.0-pro
+GEMINI_MODEL=gemini-3.8-flash        # optional; defaults to gemini-3.8-flash
 
 # Persistent long-term memory (recommended for production)
 UPSTASH_REDIS_REST_URL=https://us1-...upstash.io
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 
-# Web enrichment (optional)
+ # Development-only local video helper (optional; never enabled in production)\n# OMNISENSE_DEV_VIDEO_PATH=/absolute/path/to/test-video.mp4\n\n# Web enrichment (optional)
 GOOGLE_API_KEY=your_google_api_key
 GOOGLE_CSE_ID=your_custom_search_engine_id
 
