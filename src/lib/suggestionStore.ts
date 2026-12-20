@@ -13,7 +13,7 @@ export type SuggestionRecord = {
   ratedAt?: number;
 };
 
-export type SuggestionRatingResult = "recorded" | "not_found" | "expired" | "already_rated";
+export type SuggestionRatingResult = "recorded" | "not_found" | "expired" | "already_rated" | "unavailable";
 
 function redisConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, "");
@@ -66,7 +66,7 @@ export async function createSuggestionRecord(id: string, now = Date.now()): Prom
       );
       return result.result === "OK";
     } catch {
-      // Local fallback is useful in development but is not durable on serverless hosts.
+      return false;
     }
   }
   try {
@@ -123,7 +123,7 @@ export async function rateSuggestionRecord(
       }
       throw new Error("invalid_suggestion_store_response");
     } catch {
-      // Fall through to local development storage.
+      return "unavailable";
     }
   }
 
