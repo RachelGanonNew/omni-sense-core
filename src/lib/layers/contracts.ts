@@ -39,6 +39,7 @@ export type ReasoningRequest = {
   context: UserContext;
   observation: ObservationInput;
   longMemory: string;
+  images?: Array<{ mimeType: string; data: string }>;
   tuning?: string;
 };
 
