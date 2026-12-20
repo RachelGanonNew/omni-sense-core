@@ -88,10 +88,10 @@ Every executed action gets a 👍/👎 rating. Ratings are stored in `feedback.j
 
 | Metric | Value |
 |---|---|
-| Meeting follow-up time reduction | **~70%** (action extraction + auto-drafting) |
-| Action item extraction accuracy | **~95%** (with Gemini 3 structured output) |
-| Privacy preservation | **100%** (no raw media stored, 3-tier privacy) |
-| Cross-session memory | **Weeks** of interaction history via Upstash Redis |
+| Meeting follow-up time reduction | Not yet measured in a controlled evaluation |
+| Action item extraction accuracy | Not yet established by a labeled benchmark |
+| Privacy preservation | Privacy modes and data-flow controls are documented; independent audit is pending |
+| Cross-session memory | Depends on configured persistence; local fallback may be ephemeral in serverless deployments |
 
 ---
 
@@ -114,6 +114,9 @@ Create **`.env.local`** in the project root:
 # Required
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-3.8-flash        # optional; defaults to gemini-3.8-flash
+
+# Development-only local video helper (optional; never enabled in production)
+# OMNISENSE_DEV_VIDEO_PATH=/absolute/path/to/test-video.mp4
 
 # Persistent long-term memory (recommended for production)
 UPSTASH_REDIS_REST_URL=https://us1-...upstash.io
