@@ -13,12 +13,22 @@ export class AudioTurnDetector {
   private speechStartedAt = 0;
   private lastVoiceAt = 0;
 
+  private readonly startThreshold: number;
+  private readonly stopThreshold: number;
+  private readonly hangoverMs: number;
+  private readonly minSpeechMs: number;
+
   constructor(
-    private readonly startThreshold = 0.06,
-    private readonly stopThreshold = 0.035,
-    private readonly hangoverMs = 450,
-    private readonly minSpeechMs = 120,
-  ) {}
+    startThreshold = 0.06,
+    stopThreshold = 0.035,
+    hangoverMs = 450,
+    minSpeechMs = 120,
+  ) {
+    this.startThreshold = Math.max(0, Number.isFinite(startThreshold) ? startThreshold : 0.06);
+    this.stopThreshold = Math.max(0, Math.min(this.startThreshold, Number.isFinite(stopThreshold) ? stopThreshold : 0.035));
+    this.hangoverMs = Math.max(100, Math.min(2_000, Number.isFinite(hangoverMs) ? hangoverMs : 450));
+    this.minSpeechMs = Math.max(0, Math.min(2_000, Number.isFinite(minSpeechMs) ? minSpeechMs : 120));
+  }
 
   update(rms: number, now = Date.now()): AudioTurnState {
     const energy = Number.isFinite(rms) ? Math.max(0, rms) : 0;
