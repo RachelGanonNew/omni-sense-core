@@ -45,10 +45,15 @@ Return ONLY a JSON object with keys insight_type, observation, analysis, action_
 Ground every statement in the supplied observations. Do not claim certainty about another person's thoughts or emotions. Do not infer identity or sensitive traits. If evidence is insufficient, say so.
 The action_recommendation must contain practical, respectful communication and safe de-escalation guidance.`;
 
+    const parts: any[] = [{ text: prompt }];
+    for (const image of (request.images || []).slice(0, 12)) {
+      if (image.data) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
+    }
+
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const response = await this.model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
+        const response = await this.model.generateContent({ contents: [{ role: "user", parts }] });
         return normalizeInsight(extractJson(response.response.text().trim()));
       } catch (error) {
         lastError = error;
